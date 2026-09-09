@@ -124,6 +124,21 @@ widVwap = input.int(2, "VWAP Thickness", minval=1, maxval=6, group=groupEma)
 colGolden = input.color(color.new(color.rgb(255, 215, 0), 0), "Golden Cross Color", group=groupEma)
 colDeath  = input.color(color.new(color.black, 0), "Death Cross Color", group=groupEma)
 
+// 9/20 High-Low crossover continuation-power dots.
+// Green dots = bullish 9/20 cross pressure; red dots = bearish 9/20 cross pressure.
+// Dot size is based on a 0-100 continuation power score using EMA spread/slope,
+// ADX/DMI, MACD, MTF alignment, volume, and candle body confirmation.
+showEma920PowerDots = input.bool(true, "Show 9H/20H + 9L/20L Cross Power Dots", group=groupEma)
+showEma920PowerText = input.bool(false, "Show 9/20 Cross Power Score Text", group=groupEma)
+ema920PowerMediumMin = input.float(45.0, "9/20 Dot Medium Power Min", minval=1.0, maxval=100.0, step=1.0, group=groupEma)
+ema920PowerLargeMin = input.float(70.0, "9/20 Dot Large Power Min", minval=1.0, maxval=100.0, step=1.0, group=groupEma)
+ema920BullDotOffsetATR = input.float(0.85, "9/20 Bull Dot DOWN Offset ATR", minval=0.05, maxval=5.0, step=0.05, group=groupEma)
+ema920BearDotOffsetATR = input.float(0.85, "9/20 Bear Dot UP Offset ATR", minval=0.05, maxval=5.0, step=0.05, group=groupEma)
+ema920PowerKeepLabels = input.int(120, "9/20 Power Dot History Count", minval=20, maxval=220, group=groupEma)
+colEma920PowerBull = input.color(color.new(color.green, 0), "9/20 Bull Power Dot Color", group=groupEma)
+colEma920PowerBear = input.color(color.new(color.red, 0), "9/20 Bear Power Dot Color", group=groupEma)
+colEma920PowerBoundary = input.color(color.new(color.navy, 0), "9/20 Dot Dark Blue Boundary", group=groupEma)
+
 //=========================================================
 // CANDLE BUY/SELL PRESSURE FILL
 //=========================================================
@@ -240,6 +255,16 @@ groupMtf = "Multi-Timeframe Dashboard"
 mtfEnable = input.bool(true, "Enable MTF Alignment", group=groupMtf)
 mtfTf1 = input.timeframe("15", "MTF Timeframe 1", group=groupMtf)
 mtfTf2 = input.timeframe("60", "MTF Timeframe 2", group=groupMtf)
+showMtfIntuitionTable = input.bool(true, "Show Same-Instrument MTF Intuition Table", group=groupMtf, tooltip="Scans the current chart symbol across small and large timeframes and shows net intuition, probability, and prediction in a separate dashboard table.")
+mtfIntuitionPositionInput = input.string("Middle Right", "MTF Intuition Table Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMtf)
+mtfSmallTf1 = input.timeframe("1", "Small TF 1", group=groupMtf)
+mtfSmallTf2 = input.timeframe("3", "Small TF 2", group=groupMtf)
+mtfSmallTf3 = input.timeframe("5", "Small TF 3", group=groupMtf)
+mtfSmallTf4 = input.timeframe("15", "Small TF 4", group=groupMtf)
+mtfLargeTf1 = input.timeframe("30", "Large TF 1", group=groupMtf)
+mtfLargeTf2 = input.timeframe("60", "Large TF 2", group=groupMtf)
+mtfLargeTf3 = input.timeframe("240", "Large TF 3", group=groupMtf)
+mtfLargeTf4 = input.timeframe("D", "Large TF 4", group=groupMtf)
 
 //=========================================================
 // TAKE-PROFIT / STOP-LOSS / INVALIDATION ENGINE
@@ -805,6 +830,95 @@ mtfAlignedBull = useMtfAlignment and chartBiasNum > 0 and mtfBias1 > 0 and mtfBi
 mtfAlignedBear = useMtfAlignment and chartBiasNum < 0 and mtfBias1 < 0 and mtfBias2 < 0
 mtfText = mtfAlignedBull ? "ALIGNED ▲" : mtfAlignedBear ? "ALIGNED ▼" : "MIXED →"
 
+// Same-instrument MTF intuition / probability / prediction scan.
+// Uses one packed request per timeframe so the table stays within TradingView's request limits.
+f_same_symbol_mtf_scan() =>
+    _e9 = ta.ema(close, ema1Len)
+    _e20 = ta.ema(close, ema2Len)
+    _e50 = ta.ema(close, ema3Len)
+    _e200 = ta.ema(close, ema4Len)
+    _atr = ta.atr(atrLen)
+    _volSma = ta.sma(volume, 20)
+    _rsi = ta.rsi(close, rsiLen)
+    _mom = ta.mom(close, momLen)
+    [_diP, _diM, _adx] = ta.dmi(adxLen, adxSmoothLen)
+    _macdFast = ta.ema(close, 12)
+    _macdSlow = ta.ema(close, 26)
+    _macd = _macdFast - _macdSlow
+    _sig = ta.ema(_macd, 9)
+    _hist = _macd - _sig
+    _range = math.max(high - low, syminfo.mintick)
+    _body = math.abs(close - open)
+    _closePos = (close - low) / _range
+    _emaBull = close > _e9 and _e9 > _e20 and _e20 > _e50 and _e50 > _e200
+    _emaBear = close < _e9 and _e9 < _e20 and _e20 < _e50 and _e50 < _e200
+    _macdBull = _macd > _sig and _hist > _hist[1]
+    _macdBear = _macd < _sig and _hist < _hist[1]
+    _trendBull = _adx >= adxTrendLevel and _diP > _diM
+    _trendBear = _adx >= adxTrendLevel and _diM > _diP
+    _volBull = volume > _volSma and close > open
+    _volBear = volume > _volSma and close < open
+    _bodyBull = close > open and _body / _range > 0.55 and _closePos > 0.65
+    _bodyBear = close < open and _body / _range > 0.55 and _closePos < 0.35
+    float _bull = 0.0
+    float _bear = 0.0
+    _bull += _emaBull ? 20.0 : 0.0
+    _bear += _emaBear ? 20.0 : 0.0
+    _bull += _macdBull ? 20.0 : 0.0
+    _bear += _macdBear ? 20.0 : 0.0
+    _bull += _trendBull ? 20.0 : 0.0
+    _bear += _trendBear ? 20.0 : 0.0
+    _bull += _rsi > 55 ? 10.0 : _rsi > 50 ? 5.0 : 0.0
+    _bear += _rsi < 45 ? 10.0 : _rsi < 50 ? 5.0 : 0.0
+    _bull += _mom > 0 ? 10.0 : 0.0
+    _bear += _mom < 0 ? 10.0 : 0.0
+    _bull += _volBull ? 10.0 : 0.0
+    _bear += _volBear ? 10.0 : 0.0
+    _bull += _bodyBull ? 10.0 : 0.0
+    _bear += _bodyBear ? 10.0 : 0.0
+    [math.min(_bull, 100.0), math.min(_bear, 100.0), _adx, _rsi]
+
+[mtfiS1Bull, mtfiS1Bear, mtfiS1Adx, mtfiS1Rsi] = request.security(syminfo.tickerid, mtfSmallTf1, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiS2Bull, mtfiS2Bear, mtfiS2Adx, mtfiS2Rsi] = request.security(syminfo.tickerid, mtfSmallTf2, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiS3Bull, mtfiS3Bear, mtfiS3Adx, mtfiS3Rsi] = request.security(syminfo.tickerid, mtfSmallTf3, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiS4Bull, mtfiS4Bear, mtfiS4Adx, mtfiS4Rsi] = request.security(syminfo.tickerid, mtfSmallTf4, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiL1Bull, mtfiL1Bear, mtfiL1Adx, mtfiL1Rsi] = request.security(syminfo.tickerid, mtfLargeTf1, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiL2Bull, mtfiL2Bear, mtfiL2Adx, mtfiL2Rsi] = request.security(syminfo.tickerid, mtfLargeTf2, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiL3Bull, mtfiL3Bear, mtfiL3Adx, mtfiL3Rsi] = request.security(syminfo.tickerid, mtfLargeTf3, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[mtfiL4Bull, mtfiL4Bear, mtfiL4Adx, mtfiL4Rsi] = request.security(syminfo.tickerid, mtfLargeTf4, f_same_symbol_mtf_scan(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+
+f_avg4(_a, _b, _c, _d) =>
+    (nz(_a) + nz(_b) + nz(_c) + nz(_d)) / 4.0
+
+mtfiSmallBull = f_avg4(mtfiS1Bull, mtfiS2Bull, mtfiS3Bull, mtfiS4Bull)
+mtfiSmallBear = f_avg4(mtfiS1Bear, mtfiS2Bear, mtfiS3Bear, mtfiS4Bear)
+mtfiSmallAdx = f_avg4(mtfiS1Adx, mtfiS2Adx, mtfiS3Adx, mtfiS4Adx)
+mtfiLargeBull = f_avg4(mtfiL1Bull, mtfiL2Bull, mtfiL3Bull, mtfiL4Bull)
+mtfiLargeBear = f_avg4(mtfiL1Bear, mtfiL2Bear, mtfiL3Bear, mtfiL4Bear)
+mtfiLargeAdx = f_avg4(mtfiL1Adx, mtfiL2Adx, mtfiL3Adx, mtfiL4Adx)
+mtfiNetBull = mtfiSmallBull * 0.45 + mtfiLargeBull * 0.55
+mtfiNetBear = mtfiSmallBear * 0.45 + mtfiLargeBear * 0.55
+mtfiNetAdx = mtfiSmallAdx * 0.45 + mtfiLargeAdx * 0.55
+
+f_mtfi_side_text(_bull, _bear) =>
+    _bull >= _bear + 8 ? "BULL ▲" : _bear >= _bull + 8 ? "BEAR ▼" : "MIXED →"
+f_mtfi_side_color(_bull, _bear) =>
+    _bull >= _bear + 8 ? color.lime : _bear >= _bull + 8 ? color.red : color.white
+f_mtfi_prob_text(_bull, _bear) =>
+    _edge = math.abs(_bull - _bear)
+    _prob = math.min(math.max(50.0 + _edge / 2.0, 0.0), 95.0)
+    (_bull >= _bear + 8 ? "BUY " : _bear >= _bull + 8 ? "SELL " : "NEUTRAL ") + str.tostring(_prob, "#") + "%"
+f_mtfi_prediction_text(_scope, _bull, _bear, _adx) =>
+    _edge = math.abs(_bull - _bear)
+    _strong = _edge >= 18 and _adx >= adxTrendLevel
+    _bullLead = _bull >= _bear + 8
+    _bearLead = _bear >= _bull + 8
+    _bullLead and _strong ? (_scope == "SMALL" ? "UP NOW" : _scope == "LARGE" ? "UP HOLD" : "BUY BIAS") :
+     _bearLead and _strong ? (_scope == "SMALL" ? "DOWN NOW" : _scope == "LARGE" ? "DOWN HOLD" : "SELL BIAS") :
+     _bullLead ? (_scope == "SMALL" ? "BUY WATCH" : _scope == "LARGE" ? "BULL HOLD" : "BULL WATCH") :
+     _bearLead ? (_scope == "SMALL" ? "SELL WATCH" : _scope == "LARGE" ? "BEAR HOLD" : "BEAR WATCH") :
+     "RANGE / WAIT"
+
 //=========================================================
 // ADVANCE ENTRY (early ADV WATCH, before full confirmation)
 //=========================================================
@@ -1054,6 +1168,75 @@ if showCandlePressure
             liveSellLine := line.new(bar_index, sellBottom, bar_index, sellTop, xloc=xloc.bar_index, extend=extend.none, color=colSellPressure, width=candleSegWidth)
 
 //=========================================================
+// 9H/20H + 9L/20L CROSS CONTINUATION POWER DOTS
+//=========================================================
+var label[] ema920PowerDotLabels = array.new_label()
+
+f_store_ema920_power_dot(_lbl) =>
+    array.push(ema920PowerDotLabels, _lbl)
+    // Each visible dot now uses 2 labels: a larger dark-blue boundary behind it + the colored dot.
+    // Keep history by DOT EVENTS, not raw label count, while capping total labels for TradingView performance.
+    maxDotLabelsToKeep = math.min(ema920PowerKeepLabels * 2, 440)
+    if array.size(ema920PowerDotLabels) > maxDotLabelsToKeep
+        oldLbl = array.shift(ema920PowerDotLabels)
+        label.delete(oldLbl)
+
+f_ema920_cross_power(_fast, _slow, _isBull) =>
+    _atr = math.max(atrVal, syminfo.mintick)
+    _gapAtr = math.abs(_fast - _slow) / _atr
+    _fastMove = (_fast - _fast[1]) / _atr
+    _slowMove = (_slow - _slow[1]) / _atr
+    _slopeMag = math.abs(_fastMove) + math.abs(_slowMove)
+    _spreadScore = math.min(_gapAtr * 100.0, 20.0)
+    _slopeScore = math.min(_slopeMag * 120.0, 25.0)
+
+    _directionSlopeOk = _isBull ? (_fastMove > 0 and _slowMove >= 0) : (_fastMove < 0 and _slowMove <= 0)
+    _directionScore = _directionSlopeOk ? 10.0 : 0.0
+
+    float _adxScore = 0.0
+    if _isBull
+        _adxScore := adxVal >= adxTrendLevel and diPlus > diMinus ? 20.0 : adxVal >= adxTrendLevel ? 8.0 : 0.0
+    else
+        _adxScore := adxVal >= adxTrendLevel and diMinus > diPlus ? 20.0 : adxVal >= adxTrendLevel ? 8.0 : 0.0
+
+    float _mtfScore = 0.0
+    if _isBull
+        _mtfScore := mtfAlignedBull ? 15.0 : (mtfBias1 > 0 or mtfBias2 > 0 ? 7.0 : 0.0)
+    else
+        _mtfScore := mtfAlignedBear ? 15.0 : (mtfBias1 < 0 or mtfBias2 < 0 ? 7.0 : 0.0)
+
+    _macdScore = _isBull ? (macdBull or macdLine > macdSignal ? 10.0 : 0.0) : (macdBear or macdLine < macdSignal ? 10.0 : 0.0)
+    _rvolScore = volume > volSma ? 10.0 : 0.0
+    _bodyScore = _isBull ? (close > open ? 10.0 : 0.0) : (close < open ? 10.0 : 0.0)
+
+    math.min(_spreadScore + _slopeScore + _directionScore + _adxScore + _mtfScore + _macdScore + _rvolScore + _bodyScore, 100.0)
+
+f_add_ema920_power_dot(_condition, _y, _score, _isBull, _tag) =>
+    if showEma920PowerDots and _condition
+        _dotColor = _isBull ? colEma920PowerBull : colEma920PowerBear
+        // Put bullish dots clearly BELOW the cross and bearish dots clearly ABOVE the cross.
+        // This keeps them away from the EMA lines, candles, and GH/DH/GL/DL labels.
+        _dotY = _isBull ? _y - atrVal * ema920BullDotOffsetATR : _y + atrVal * ema920BearDotOffsetATR
+        _txt = showEma920PowerText ? _tag + "\n" + str.tostring(_score, "#") : ""
+
+        if _score >= ema920PowerLargeMin
+            // Dark-blue boundary: bigger circle first, colored power dot second.
+            _ringLarge = label.new(x=bar_index, y=_dotY, text="", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_circle, color=colEma920PowerBoundary, textcolor=color.white, size=size.huge)
+            _dotLarge = label.new(x=bar_index, y=_dotY, text=_txt, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_circle, color=_dotColor, textcolor=color.white, size=size.large)
+            f_store_ema920_power_dot(_ringLarge)
+            f_store_ema920_power_dot(_dotLarge)
+        else if _score >= ema920PowerMediumMin
+            _ringMedium = label.new(x=bar_index, y=_dotY, text="", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_circle, color=colEma920PowerBoundary, textcolor=color.white, size=size.large)
+            _dotMedium = label.new(x=bar_index, y=_dotY, text=_txt, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_circle, color=_dotColor, textcolor=color.white, size=size.normal)
+            f_store_ema920_power_dot(_ringMedium)
+            f_store_ema920_power_dot(_dotMedium)
+        else
+            _ringSmall = label.new(x=bar_index, y=_dotY, text="", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_circle, color=colEma920PowerBoundary, textcolor=color.white, size=size.normal)
+            _dotSmall = label.new(x=bar_index, y=_dotY, text=_txt, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_circle, color=_dotColor, textcolor=color.white, size=size.small)
+            f_store_ema920_power_dot(_ringSmall)
+            f_store_ema920_power_dot(_dotSmall)
+
+//=========================================================
 // PLOTS - Pivot/R/S, EMA/VWAP, crosses
 //=========================================================
 plot(showPivots ? pivotPoint : na, "Pivot", color=colPivotLevels, linewidth=widPivotLevels, style=plot.style_linebr)
@@ -1076,13 +1259,21 @@ plot(showVwapLine ? vwapVal : na, "VWAP", color=colVwap, linewidth=widVwap, styl
 
 crossGH = ta.crossover(ema9h, ema20h)
 crossDH = ta.crossunder(ema9h, ema20h)
+ema920GHPower = f_ema920_cross_power(ema9h, ema20h, true)
+ema920DHPower = f_ema920_cross_power(ema9h, ema20h, false)
 plotshape(crossGH ? ema20h : na, title="GH Cross", text="GH\nCROSS", location=location.absolute, style=shape.labelup, size=size.small, color=colGolden, textcolor=color.black)
 plotshape(crossDH ? ema20h : na, title="DH Cross", text="DH\nCROSS", location=location.absolute, style=shape.labeldown, size=size.small, color=colDeath, textcolor=color.white)
+f_add_ema920_power_dot(crossGH, ema20h, ema920GHPower, true, "9H/20H")
+f_add_ema920_power_dot(crossDH, ema20h, ema920DHPower, false, "9H/20H")
 
 crossGL = ta.crossover(ema9l, ema20l)
 crossDL = ta.crossunder(ema9l, ema20l)
+ema920GLPower = f_ema920_cross_power(ema9l, ema20l, true)
+ema920DLPower = f_ema920_cross_power(ema9l, ema20l, false)
 plotshape(crossGL ? ema20l : na, title="GL Cross", text="GL\nCROSS", location=location.absolute, style=shape.labelup, size=size.small, color=colGolden, textcolor=color.black)
 plotshape(crossDL ? ema20l : na, title="DL Cross", text="DL\nCROSS", location=location.absolute, style=shape.labeldown, size=size.small, color=colDeath, textcolor=color.white)
+f_add_ema920_power_dot(crossGL, ema20l, ema920GLPower, true, "9L/20L")
+f_add_ema920_power_dot(crossDL, ema20l, ema920DLPower, false, "9L/20L")
 
 goldenCross = ta.crossover(ema50h, ema200h)
 deathCross = ta.crossunder(ema50h, ema200h)
@@ -1227,6 +1418,58 @@ if barstate.islast and showDashboard
 
 if barstate.islast and not showDashboard
     table.clear(dashTable, 0, 0, 1, 15)
+
+//=========================================================
+// SAME-INSTRUMENT MTF INTUITION TABLE
+//=========================================================
+mtfIntuitionPos = f_position(mtfIntuitionPositionInput)
+var table mtfIntuitionTable = table.new(mtfIntuitionPos, 4, 4, bgcolor=color.new(color.black, 20), border_width=1)
+
+f_mtfi_row_bg(_txt, _col) =>
+    _col == color.red or str.contains(_txt, "BEAR") or str.contains(_txt, "SELL") or str.contains(_txt, "DOWN") ? colRedTextCellBg : color.new(color.black, 0)
+
+if barstate.islast and showMtfIntuitionTable
+    table.clear(mtfIntuitionTable, 0, 0, 3, 3)
+    table.cell(mtfIntuitionTable, 0, 0, "MTF SCAN", text_color=color.white, bgcolor=color.new(colBrand, 0), text_size=tableLabelSize)
+    table.cell(mtfIntuitionTable, 1, 0, "Intuition", text_color=color.white, bgcolor=color.new(colBrand, 0), text_size=tableLabelSize)
+    table.cell(mtfIntuitionTable, 2, 0, "Probability", text_color=color.white, bgcolor=color.new(colBrand, 0), text_size=tableLabelSize)
+    table.cell(mtfIntuitionTable, 3, 0, "Prediction", text_color=color.white, bgcolor=color.new(colBrand, 0), text_size=tableLabelSize)
+
+    smallIntuitionText = f_mtfi_side_text(mtfiSmallBull, mtfiSmallBear)
+    smallIntuitionColor = f_mtfi_side_color(mtfiSmallBull, mtfiSmallBear)
+    smallProbabilityText = f_mtfi_prob_text(mtfiSmallBull, mtfiSmallBear)
+    smallPredictionText = f_mtfi_prediction_text("SMALL", mtfiSmallBull, mtfiSmallBear, mtfiSmallAdx)
+    smallPredictionColor = f_mtfi_side_color(mtfiSmallBull, mtfiSmallBear)
+
+    largeIntuitionText = f_mtfi_side_text(mtfiLargeBull, mtfiLargeBear)
+    largeIntuitionColor = f_mtfi_side_color(mtfiLargeBull, mtfiLargeBear)
+    largeProbabilityText = f_mtfi_prob_text(mtfiLargeBull, mtfiLargeBear)
+    largePredictionText = f_mtfi_prediction_text("LARGE", mtfiLargeBull, mtfiLargeBear, mtfiLargeAdx)
+    largePredictionColor = f_mtfi_side_color(mtfiLargeBull, mtfiLargeBear)
+
+    netIntuitionText = f_mtfi_side_text(mtfiNetBull, mtfiNetBear)
+    netIntuitionColor = f_mtfi_side_color(mtfiNetBull, mtfiNetBear)
+    netProbabilityText = f_mtfi_prob_text(mtfiNetBull, mtfiNetBear)
+    netPredictionText = f_mtfi_prediction_text("NET", mtfiNetBull, mtfiNetBear, mtfiNetAdx)
+    netPredictionColor = f_mtfi_side_color(mtfiNetBull, mtfiNetBear)
+
+    table.cell(mtfIntuitionTable, 0, 1, "SMALL " + mtfSmallTf1 + "/" + mtfSmallTf2 + "/" + mtfSmallTf3 + "/" + mtfSmallTf4, text_color=color.white, bgcolor=color.new(color.black, 0), text_size=tableLabelSize)
+    table.cell(mtfIntuitionTable, 1, 1, smallIntuitionText, text_color=smallIntuitionColor, bgcolor=f_mtfi_row_bg(smallIntuitionText, smallIntuitionColor), text_size=tableValueSize)
+    table.cell(mtfIntuitionTable, 2, 1, smallProbabilityText, text_color=smallIntuitionColor, bgcolor=f_mtfi_row_bg(smallProbabilityText, smallIntuitionColor), text_size=tableValueSize)
+    table.cell(mtfIntuitionTable, 3, 1, smallPredictionText, text_color=smallPredictionColor, bgcolor=f_mtfi_row_bg(smallPredictionText, smallPredictionColor), text_size=tableValueSize)
+
+    table.cell(mtfIntuitionTable, 0, 2, "LARGE " + mtfLargeTf1 + "/" + mtfLargeTf2 + "/" + mtfLargeTf3 + "/" + mtfLargeTf4, text_color=color.white, bgcolor=color.new(color.black, 0), text_size=tableLabelSize)
+    table.cell(mtfIntuitionTable, 1, 2, largeIntuitionText, text_color=largeIntuitionColor, bgcolor=f_mtfi_row_bg(largeIntuitionText, largeIntuitionColor), text_size=tableValueSize)
+    table.cell(mtfIntuitionTable, 2, 2, largeProbabilityText, text_color=largeIntuitionColor, bgcolor=f_mtfi_row_bg(largeProbabilityText, largeIntuitionColor), text_size=tableValueSize)
+    table.cell(mtfIntuitionTable, 3, 2, largePredictionText, text_color=largePredictionColor, bgcolor=f_mtfi_row_bg(largePredictionText, largePredictionColor), text_size=tableValueSize)
+
+    table.cell(mtfIntuitionTable, 0, 3, "NET", text_color=color.white, bgcolor=color.new(color.black, 0), text_size=tableLabelSize)
+    table.cell(mtfIntuitionTable, 1, 3, netIntuitionText, text_color=netIntuitionColor, bgcolor=f_mtfi_row_bg(netIntuitionText, netIntuitionColor), text_size=tableValueSize)
+    table.cell(mtfIntuitionTable, 2, 3, netProbabilityText, text_color=netIntuitionColor, bgcolor=f_mtfi_row_bg(netProbabilityText, netIntuitionColor), text_size=tableValueSize)
+    table.cell(mtfIntuitionTable, 3, 3, netPredictionText, text_color=netPredictionColor, bgcolor=f_mtfi_row_bg(netPredictionText, netPredictionColor), text_size=tableValueSize)
+
+if barstate.islast and not showMtfIntuitionTable
+    table.clear(mtfIntuitionTable, 0, 0, 3, 3)
 
 //=========================================================
 // MULTI-SYMBOL SCREENER TABLE
@@ -1587,3 +1830,7 @@ if showTrapWarnings and trapHigh
     alert(f_json("TRAP_WARNING"), alert.freq_once_per_bar_close)
 if showStructure and (chochBull or chochBear)
     alert(f_json(chochBull ? "CHOCH_BULL" : "CHOCH_BEAR"), alert.freq_once_per_bar_close)
+if showEma920PowerDots and (crossGH or crossGL) and math.max(crossGH ? ema920GHPower : 0.0, crossGL ? ema920GLPower : 0.0) >= ema920PowerLargeMin
+    alert(f_json("STRONG_9_20_BULL_CROSS"), alert.freq_once_per_bar_close)
+if showEma920PowerDots and (crossDH or crossDL) and math.max(crossDH ? ema920DHPower : 0.0, crossDL ? ema920DLPower : 0.0) >= ema920PowerLargeMin
+    alert(f_json("STRONG_9_20_BEAR_CROSS"), alert.freq_once_per_bar_close)

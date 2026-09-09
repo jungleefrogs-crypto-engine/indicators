@@ -10,6 +10,31 @@ file records what changed and when, file by file.
 ### Added
 
 - `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/JungleeFrogs_Smart_Money_Edge_System.pine`:
+  added "9H/20H + 9L/20L Cross Continuation Power Dots" - a 0-100
+  continuation-power score (EMA spread/slope, ADX/DMI, MACD, MTF
+  alignment, volume, and candle body confirmation) computed at every
+  GH/DH/GL/DL cross, drawn as a colored dot (green bull / red bear) with
+  a dark-navy boundary ring, sized small/medium/large by score via two
+  configurable thresholds. Bull dots sit below the cross, bear dots
+  above, offset by configurable ATR multiples so they clear the EMA
+  lines and existing cross labels. Dot history is capped and pruned
+  (own "9/20 Power Dot History Count" input) to bound total label count.
+  Added two alert conditions ("STRONG_9_20_BULL_CROSS"/
+  "STRONG_9_20_BEAR_CROSS") firing when a cross's power score clears the
+  large threshold.
+
+  Added a "Same-Instrument MTF Intuition Table" - scans the current
+  chart symbol across 4 small timeframes (1/3/5/15, configurable) and 4
+  large timeframes (30/60/240/D, configurable) via one packed
+  `request.security()` call per timeframe (8 new calls total, 25 of 40
+  now used), each computing the same style of bull/bear score used
+  elsewhere in this file. Averages into Small/Large/Net rows (Net
+  weighted 45% small / 55% large) with Intuition (BULL/BEAR/MIXED),
+  Probability (edge-scaled %), and Prediction (e.g. "UP NOW"/"SELL
+  BIAS"/"RANGE / WAIT") columns, in its own positioned table with the
+  same red-text/yellow-background convention as the rest of the file.
+
+- `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/JungleeFrogs_Smart_Money_Edge_System.pine`:
   expanded "Session Timezone"'s dropdown from ~25 to ~70 entries,
   covering every UTC offset the same way TradingView's own native
   chart-timezone picker does, and added "Exchange" alongside the
