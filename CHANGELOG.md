@@ -9,6 +9,115 @@ file records what changed and when, file by file.
 
 ### Added
 
+- `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/engine.pine` (1.3.0): added the
+  AI Decision Engine, an adaptive probability/grading layer on top of
+  ICS, per an explicit modify-in-place spec ("make all scoring
+  adaptive"). Bull/Bear Probability use `ta.percentrank()` to rank
+  today's `icsBull`/`icsBear` against their own recent
+  `aiProbLookback`-bar history (default 100) instead of comparing to a
+  fixed number, so a "90%" reading means the same thing on any
+  symbol/timeframe. Trade Grade (A+/A/B/C/Avoid) is driven purely by
+  that adaptive percentile against configurable cutoffs, with a Trap
+  veto straight to Avoid. Market Regime classifies the current bar as
+  one of Trap (existing `trapHigh`) > Trending (existing
+  `trendBull`/`trendBear` gated by ADX) > Expansion/Compression (an
+  adaptive `ta.percentrank()` of ATR against its own recent history) >
+  Accumulation/Distribution (ranging price sitting in the Footprint
+  Engine's existing Discount/Premium half with above-average volume) >
+  Ranging (fallback) - reusing existing variables throughout, zero new
+  `request.security()` calls.
+
+  Integrated into the existing dashboard only, per an explicit "no new
+  floating tables" requirement: two new rows ("AI Probability" and
+  "Trade Grade", the latter also carrying the Market Regime) appended to
+  both the Main Dashboard and its Signal Read Legend (both bumped from
+  19 to 21 rows), behind a new `showRowAI` toggle.
+
+  New "AI Decision Engine" input group: Show AI Decision Engine
+  (master), Show AI Dashboard Rows, Adaptive Lookback (Bars), the four
+  Trade Grade percentile cutoffs (A+/A/B/C), and the two volatility
+  Expansion/Compression percentile cutoffs - plus the new Dashboard Row
+  Visibility toggle above.
+
+- `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/engine.pine` (1.2.0): added the
+  Institutional Footprint Engine, a 6th ICS sub-engine (max 20 pts/side,
+  raw ICS max now 105 scaled to 100), per an explicit modify-in-place
+  spec. Three of its eight signals reuse existing calculations rather
+  than duplicating them - Mitigation Block reuses `retestBull`/
+  `retestBear`, Liquidity Sweep reuses `sweepBull`/`sweepBear`, and Order
+  Block Strength reuses `demandScoreStored`/`supplyScoreStored`. The
+  other five are new detection logic: Displacement (a candle whose range
+  exceeds `displacementAtrMult` x ATR with a >60%-body directional
+  close), Fair Value Gap / Inverse FVG (classic 3-candle imbalance,
+  single latest zone per side tracked the same way as the existing
+  Demand/Supply zones - an active FVG that price later closes fully
+  through "inverts" into an iFVG of the opposite bias), Premium/Discount
+  (current swing range from the existing `lastSwingHigh`/`lastSwingLow`
+  split at its 50% equilibrium), and Liquidity Pool (proximity to those
+  same swing extremes, via the existing `zoneNearATR` input). Zero new
+  `request.security()` calls.
+
+  Integrated into the existing dashboard only, per an explicit "no new
+  floating tables" requirement: one new "Footprint" row (a compact
+  FVG/DISP/DISC/SWEEP text summary) appended to both the Main Dashboard
+  and its Signal Read Legend explanation table (both bumped from 18 to
+  19 rows), behind a new `showRowFootprint` toggle. Because the
+  Footprint score folds directly into `icsBull`/`icsBear`, it
+  automatically flows through into the existing ICS-based Forecast (MTF
+  Intuition NET row) and Trade Mode (ACTION row) call-outs with no
+  separate integration code needed. FVG/iFVG additionally get an
+  optional chart visual - the single latest bullish and bearish gap,
+  drawn as boxes in the same delete-and-redraw-on-`barstate.islast`
+  style as the existing Demand/Supply zone boxes (2 more boxes, well
+  under the `max_boxes_count=50` budget), toggleable via
+  `showFvgZones` and independent of the dashboard row.
+
+  New "Institutional Footprint Engine" input group: Show Institutional
+  Footprint (master), Show Footprint Dashboard Row, Show FVG/iFVG Zones
+  On Chart, Displacement Candle Size (x ATR), Minimum FVG Size (x ATR),
+  Bullish/Bearish FVG Fill colors - plus the new Dashboard Row
+  Visibility toggle above.
+
+- `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/engine.pine` (1.1.0, forked from
+  the SMC Edge System file above): added the Institutional Confidence
+  Score (ICS) - the new master scoring engine, per an explicit modify-
+  in-place spec. Independent 0-100 Bull and Bear confidence scores from
+  5 sub-engines - Trend (EMA9/20, 20/50, 50/200, ADX, DI, max 20 pts),
+  Structure (BOS, CHoCH, HH/HL/LH/LL, max 15), Supply-Demand (zone STR,
+  volume vs SMA, ATM option OI, max 20), Momentum (Momentum, MACD,
+  Histogram slope, RSI, acceleration, max 15), and MTF (directly reuses
+  the existing MTF Intuition table's mtfiNetBull/mtfiNetBear - zero new
+  `request.security()` calls, max 15) - scaled from a raw 85-point max to
+  a true 0-100, then a Risk penalty (Trap, zone Compression, weak
+  ADX/Volume, Opposite Zone, max -15) is deducted. Net = Bull - Bear.
+  5-tier star rating (★ to ★★★★★ across 0-20/21-40/41-60/61-80/81-100)
+  and a HIGH/MEDIUM/LOW confidence label, both based on whichever side
+  (Bull/Bear) is dominant. Color engine (toggleable): Bull=Dark Green,
+  Bear=Dark Red, Weak=Orange, Trap=Yellow, Neutral=Grey, applied as a
+  banner background (not text color - dark green/red text directly on
+  this dashboard's black background would be barely readable), falling
+  back to the existing lime/red/white-on-black convention when disabled.
+
+  Integrated into the 3 existing tables per an explicit "no new floating
+  tables" requirement, rather than adding a 4th: two new rows appended to
+  the Main Dashboard (Bull/Bear/Net, and Stars+confidence - each behind
+  its own toggle, both dashTable and its Signal Read Legend explanation
+  table bumped from 16 to 18 rows to fit), the dominant ICS score
+  appended to the MTF Intuition table's NET row (the closest existing
+  "Forecast" concept in this file), and to the ACTION row's own text via
+  a new display-only `actionDisplayText` (the closest existing "Trade
+  Mode" concept - kept separate from `actionText` itself, which is used
+  for exact-string comparisons elsewhere and would have broken if
+  appended to directly).
+
+  New "Institutional Confidence Score" input group: Show ICS (master),
+  Show ICS Dashboard Section, Show ICS Stars, Show Bull/Bear Meter,
+  Enable Color Engine - plus a new Dashboard Row Visibility toggle. Adds
+  zero new `request.security()` calls, `plot()`/`plotshape()` calls, or
+  label/line/box drawing objects - every sub-engine reuses variables
+  already computed elsewhere in this file, and all display goes through
+  the 3 tables that already existed.
+
 - `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/JungleeFrogs_Smart_Money_Edge_System.pine`:
   added "9H/20H + 9L/20L Cross Continuation Power Dots" - a 0-100
   continuation-power score (EMA spread/slope, ADX/DMI, MACD, MTF
@@ -669,6 +778,18 @@ file records what changed and when, file by file.
     replacing the whipsaw-resistant confirmed one.
 
 ### Fixed
+
+- `indicators/JungleeFrogs/SMC-EDGE-SYSTEM/engine.pine` (1.3.1): fixed the
+  9H/20H + 9L/20L Cross Power Dots per user-reported readability/position
+  issues. The dot's inner score text (and its boundary ring) now uses
+  `textcolor=color.black` instead of white. The dot is now drawn at
+  exactly `_y` - the same EMA cross value the GH/DH/GL/DL flag itself
+  plots at - instead of offset by `atrVal * ema920Bull/BearDotOffsetATR`;
+  those two now-unused offset inputs were removed. Because the dot
+  already used price/bar-index coordinates (`yloc=yloc.price`,
+  `xloc=xloc.bar_index`), not pixels, dropping the offset makes it track
+  the cross point exactly at any zoom/stretch, with no separate scaling
+  factor left to drift out of sync with it.
 
 - `indicators/JungleeFrogs/TRAP-ATM-MTF-ADX/JungleeFrogs_OrderBlock_Detector_Advanced_MACD_Predictor.pine`:
   targeted fixes for signals that contradicted each other on the dashboard.
