@@ -44,27 +44,42 @@
 // ============================================================================
 
 //@version=6
-strategy("JungleeFrogs \"Smart Money Edge System\"", shorttitle="JF-SMC-EDGE", overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=50, dynamic_requests=true, initial_capital=100000, default_qty_type=strategy.percent_of_equity, default_qty_value=10, commission_type=strategy.commission.percent, commission_value=0.05, calc_on_every_tick=true)
+strategy("JungleeFrogs \"Smart Money Edge System\"", shorttitle="JungleeFrogs - SMC EDGE", overlay=true, max_labels_count=500, max_lines_count=500, max_boxes_count=50, dynamic_requests=true, initial_capital=100000, default_qty_type=strategy.percent_of_equity, default_qty_value=10, commission_type=strategy.commission.percent, commission_value=0.05, calc_on_every_tick=true)
+
+//=========================================================
+// DRAWING BUFFER GUARD - a box/label at an OLD bar_index (zone/FVG left
+// edge = the bar the zone was born on) makes Pine read `time` that many
+// bars back. Pine auto-sizes that buffer from what it saw on historical
+// bars only, so a zone that stayed alive longer in realtime threw
+// "requested historical offset (N) is beyond the historical buffer's
+// limit". Reserve the max buffer for `time` and clamp every past anchor
+// inside it; also clamp future anchors to Pine's 500-bar future limit.
+//=========================================================
+MAX_DRAW_LOOKBACK = 4999
+MAX_DRAW_FUTURE = 499
+max_bars_back(time, 5000)
+f_draw_left(int _bar) => math.max(_bar, bar_index - MAX_DRAW_LOOKBACK)
+f_draw_right(int _bar) => math.min(_bar, bar_index + MAX_DRAW_FUTURE)
 
 //=========================================================
 // MAIN CONTROLS
 //=========================================================
 groupMain = "Main Controls"
-showBuySellLabels = input.bool(true, "Show Buy/Sell Labels", group=groupMain)
-showOrderBlocks = input.bool(true, "Show Order Block (Demand/Supply) Zones", group=groupMain)
-showStructure = input.bool(true, "Show BOS/CHoCH Structure Labels", group=groupMain)
-showTrapWarnings = input.bool(true, "Show Trap / Fake-Breakout Warnings", group=groupMain)
-cleanChartMode = input.bool(true, "Clean Chart Mode", group=groupMain, tooltip="Forces off the routine BOS triangles and HH/HL/LH/LL swing labels, regardless of their own settings - the chart fills up with those fast and buries the parts that actually drive a decision. CHoCH and all 8 EMA cross labels (GH/DH, GL/DL, Golden/Death H, Golden/Death L) stay on even in Clean Mode - they're meaningful, infrequent-enough signals, not routine noise - along with Buy/Sell labels, Demand/Supply zones, Trap warnings, and the dashboards. Turn this off to see the full raw-structure view.")
-showDashboard = input.bool(true, "Show Main Dashboard", group=groupMain)
-showScreener = input.bool(true, "Show Multi-Symbol Screener Table", group=groupMain)
-showSignalRead = input.bool(true, "Show Signal Read Legend Table", group=groupMain, tooltip="A plain-English 'what does this row mean' table - one line per Dashboard row currently visible, same order.")
-compactLabels = input.bool(true, "Compact Dashboard Labels (recommended for mobile)", group=groupMain)
-tableFontSizeInput = input.string("Small", "Dashboard Font Size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=groupMain, tooltip="\"Tiny\" text can be hard to read on some screens - if the table looks like it vanished after picking it, switch back to \"Small\".")
-dashboardPositionInput = input.string("Top Right", "Dashboard Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMain)
-screenerPositionInput = input.string("Bottom Right", "Screener Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMain)
-signalReadPositionInput = input.string("Middle Right", "Signal Read Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMain)
-colRedTextCellBg = input.color(color.new(color.yellow, 0), "Table Background When Text Is RED", group=groupMain)
-colBrand = input.color(color.new(color.rgb(0, 200, 150), 0), "JungleeFrogs Brand Color", group=groupMain)
+showBuySellLabels = input.bool(true, "Show Buy/Sell Labels", group=groupMain, display=display.none)
+showOrderBlocks = input.bool(true, "Show Order Block (Demand/Supply) Zones", group=groupMain, display=display.none)
+showStructure = input.bool(true, "Show BOS/CHoCH Structure Labels", group=groupMain, display=display.none)
+showTrapWarnings = input.bool(true, "Show Trap / Fake-Breakout Warnings", group=groupMain, display=display.none)
+cleanChartMode = input.bool(true, "Clean Chart Mode", group=groupMain, tooltip="Forces off the routine BOS triangles and HH/HL/LH/LL swing labels, regardless of their own settings - the chart fills up with those fast and buries the parts that actually drive a decision. CHoCH and all 8 EMA cross labels (GH/DH, GL/DL, Golden/Death H, Golden/Death L) stay on even in Clean Mode - they're meaningful, infrequent-enough signals, not routine noise - along with Buy/Sell labels, Demand/Supply zones, Trap warnings, and the dashboards. Turn this off to see the full raw-structure view.", display=display.none)
+showDashboard = input.bool(true, "Show Main Dashboard", group=groupMain, display=display.none)
+showScreener = input.bool(true, "Show Multi-Symbol Screener Table", group=groupMain, display=display.none)
+showSignalRead = input.bool(true, "Show Signal Read Legend Table", group=groupMain, tooltip="A plain-English 'what does this row mean' table - one line per Dashboard row currently visible, same order.", display=display.none)
+compactLabels = input.bool(true, "Compact Dashboard Labels (recommended for mobile)", group=groupMain, display=display.none)
+tableFontSizeInput = input.string("Small", "Dashboard Font Size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=groupMain, tooltip="\"Tiny\" text can be hard to read on some screens - if the table looks like it vanished after picking it, switch back to \"Small\".", display=display.none)
+dashboardPositionInput = input.string("Top Right", "Dashboard Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMain, display=display.none)
+screenerPositionInput = input.string("Bottom Right", "Screener Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMain, display=display.none)
+signalReadPositionInput = input.string("Middle Right", "Signal Read Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMain, display=display.none)
+colRedTextCellBg = input.color(color.new(color.yellow, 0), "Table Background When Text Is RED", group=groupMain, display=display.none)
+colBrand = input.color(color.new(color.rgb(0, 200, 150), 0), "JungleeFrogs Brand Color", group=groupMain, display=display.none)
 
 f_table_value_size(_s) =>
     _s == "Tiny" ? size.tiny : _s == "Small" ? size.small : _s == "Normal" ? size.normal : _s == "Large" ? size.large : size.huge
@@ -82,298 +97,298 @@ signalReadPos = f_position(signalReadPositionInput)
 // EMA HIGH/LOW + VWAP - full per-line configurability
 //=========================================================
 groupEma = "EMA High/Low + VWAP Settings"
-ema1Len = input.int(9, "EMA Length 1", minval=1, group=groupEma)
-ema2Len = input.int(20, "EMA Length 2", minval=1, group=groupEma)
-ema3Len = input.int(50, "EMA Length 3", minval=1, group=groupEma)
-ema4Len = input.int(200, "EMA Length 4", minval=1, group=groupEma)
-plotStyleInput = input.string("Line", "Plot Style (shared by all EMA/VWAP lines)", options=["Line", "Step Line", "Circles", "Cross"], group=groupEma, tooltip="Pine's plot() has no dashed/dotted line style - only these render modes. Applies to all 9 lines below; color/thickness/visibility stay individually configurable per line.")
+ema1Len = input.int(9, "EMA Length 1", minval=1, group=groupEma, display=display.none)
+ema2Len = input.int(20, "EMA Length 2", minval=1, group=groupEma, display=display.none)
+ema3Len = input.int(50, "EMA Length 3", minval=1, group=groupEma, display=display.none)
+ema4Len = input.int(200, "EMA Length 4", minval=1, group=groupEma, display=display.none)
+plotStyleInput = input.string("Line", "Plot Style (shared by all EMA/VWAP lines)", options=["Line", "Step Line", "Circles", "Cross"], group=groupEma, tooltip="Pine's plot() has no dashed/dotted line style - only these render modes. Applies to all 9 lines below; color/thickness/visibility stay individually configurable per line.", display=display.none)
 plotStyleSel = plotStyleInput == "Line" ? plot.style_line : plotStyleInput == "Step Line" ? plot.style_stepline : plotStyleInput == "Circles" ? plot.style_circles : plot.style_cross
 
-showEma9H = input.bool(true, "Show EMA 9 High", group=groupEma)
-colEma9H = input.color(color.yellow, "EMA 9 High Color", group=groupEma)
-widEma9H = input.int(2, "EMA 9 High Thickness", minval=1, maxval=6, group=groupEma)
-showEma9L = input.bool(true, "Show EMA 9 Low", group=groupEma)
-colEma9L = input.color(color.orange, "EMA 9 Low Color", group=groupEma)
-widEma9L = input.int(2, "EMA 9 Low Thickness", minval=1, maxval=6, group=groupEma)
+showEma9H = input.bool(true, "Show EMA 9 High", group=groupEma, display=display.none)
+colEma9H = input.color(color.yellow, "EMA 9 High Color", group=groupEma, display=display.none)
+widEma9H = input.int(2, "EMA 9 High Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
+showEma9L = input.bool(true, "Show EMA 9 Low", group=groupEma, display=display.none)
+colEma9L = input.color(color.orange, "EMA 9 Low Color", group=groupEma, display=display.none)
+widEma9L = input.int(2, "EMA 9 Low Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
 
-showEma20H = input.bool(true, "Show EMA 20 High", group=groupEma)
-colEma20H = input.color(color.lime, "EMA 20 High Color", group=groupEma)
-widEma20H = input.int(2, "EMA 20 High Thickness", minval=1, maxval=6, group=groupEma)
-showEma20L = input.bool(true, "Show EMA 20 Low", group=groupEma)
-colEma20L = input.color(color.green, "EMA 20 Low Color", group=groupEma)
-widEma20L = input.int(2, "EMA 20 Low Thickness", minval=1, maxval=6, group=groupEma)
+showEma20H = input.bool(true, "Show EMA 20 High", group=groupEma, display=display.none)
+colEma20H = input.color(color.lime, "EMA 20 High Color", group=groupEma, display=display.none)
+widEma20H = input.int(2, "EMA 20 High Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
+showEma20L = input.bool(true, "Show EMA 20 Low", group=groupEma, display=display.none)
+colEma20L = input.color(color.green, "EMA 20 Low Color", group=groupEma, display=display.none)
+widEma20L = input.int(2, "EMA 20 Low Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
 
-showEma50H = input.bool(true, "Show EMA 50 High", group=groupEma)
-colEma50H = input.color(color.aqua, "EMA 50 High Color", group=groupEma)
-widEma50H = input.int(2, "EMA 50 High Thickness", minval=1, maxval=6, group=groupEma)
-showEma50L = input.bool(true, "Show EMA 50 Low", group=groupEma)
-colEma50L = input.color(color.blue, "EMA 50 Low Color", group=groupEma)
-widEma50L = input.int(2, "EMA 50 Low Thickness", minval=1, maxval=6, group=groupEma)
+showEma50H = input.bool(true, "Show EMA 50 High", group=groupEma, display=display.none)
+colEma50H = input.color(color.aqua, "EMA 50 High Color", group=groupEma, display=display.none)
+widEma50H = input.int(2, "EMA 50 High Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
+showEma50L = input.bool(true, "Show EMA 50 Low", group=groupEma, display=display.none)
+colEma50L = input.color(color.blue, "EMA 50 Low Color", group=groupEma, display=display.none)
+widEma50L = input.int(2, "EMA 50 Low Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
 
-showEma200H = input.bool(true, "Show EMA 200 High", group=groupEma)
-colEma200H = input.color(color.fuchsia, "EMA 200 High Color", group=groupEma)
-widEma200H = input.int(3, "EMA 200 High Thickness", minval=1, maxval=6, group=groupEma)
-showEma200L = input.bool(true, "Show EMA 200 Low", group=groupEma)
-colEma200L = input.color(color.purple, "EMA 200 Low Color", group=groupEma)
-widEma200L = input.int(3, "EMA 200 Low Thickness", minval=1, maxval=6, group=groupEma)
+showEma200H = input.bool(true, "Show EMA 200 High", group=groupEma, display=display.none)
+colEma200H = input.color(color.fuchsia, "EMA 200 High Color", group=groupEma, display=display.none)
+widEma200H = input.int(3, "EMA 200 High Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
+showEma200L = input.bool(true, "Show EMA 200 Low", group=groupEma, display=display.none)
+colEma200L = input.color(color.purple, "EMA 200 Low Color", group=groupEma, display=display.none)
+widEma200L = input.int(3, "EMA 200 Low Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
 
-showVwapLine = input.bool(true, "Show VWAP", group=groupEma)
-colVwap = input.color(color.new(color.white, 0), "VWAP Color", group=groupEma)
-widVwap = input.int(2, "VWAP Thickness", minval=1, maxval=6, group=groupEma)
+showVwapLine = input.bool(true, "Show VWAP", group=groupEma, display=display.none)
+colVwap = input.color(color.new(color.white, 0), "VWAP Color", group=groupEma, display=display.none)
+widVwap = input.int(2, "VWAP Thickness", minval=1, maxval=6, group=groupEma, display=display.none)
 
-colGolden = input.color(color.new(color.rgb(255, 215, 0), 0), "Golden Cross Color", group=groupEma)
-colDeath  = input.color(color.new(color.black, 0), "Death Cross Color", group=groupEma)
+colGolden = input.color(color.new(color.rgb(255, 215, 0), 0), "Golden Cross Color", group=groupEma, display=display.none)
+colDeath  = input.color(color.new(color.black, 0), "Death Cross Color", group=groupEma, display=display.none)
 
 // 9/20 High-Low crossover continuation-power dots.
 // Green dots = bullish 9/20 cross pressure; red dots = bearish 9/20 cross pressure.
 // Dot size is based on a 0-100 continuation power score using EMA spread/slope,
 // ADX/DMI, MACD, MTF alignment, volume, and candle body confirmation.
-showEma920PowerDots = input.bool(true, "Show 9H/20H + 9L/20L Cross Power Dots", group=groupEma)
-showEma920PowerText = input.bool(false, "Show 9/20 Cross Power Score Text", group=groupEma)
-ema920PowerMediumMin = input.float(45.0, "9/20 Dot Medium Power Min", minval=1.0, maxval=100.0, step=1.0, group=groupEma)
-ema920PowerLargeMin = input.float(70.0, "9/20 Dot Large Power Min", minval=1.0, maxval=100.0, step=1.0, group=groupEma)
-ema920BullDotOffsetATR = input.float(0.85, "9/20 Bull Dot DOWN Offset ATR", minval=0.05, maxval=5.0, step=0.05, group=groupEma)
-ema920BearDotOffsetATR = input.float(0.85, "9/20 Bear Dot UP Offset ATR", minval=0.05, maxval=5.0, step=0.05, group=groupEma)
-ema920PowerKeepLabels = input.int(120, "9/20 Power Dot History Count", minval=20, maxval=220, group=groupEma)
-colEma920PowerBull = input.color(color.new(color.green, 0), "9/20 Bull Power Dot Color", group=groupEma)
-colEma920PowerBear = input.color(color.new(color.red, 0), "9/20 Bear Power Dot Color", group=groupEma)
-colEma920PowerBoundary = input.color(color.new(color.navy, 0), "9/20 Dot Dark Blue Boundary", group=groupEma)
+showEma920PowerDots = input.bool(true, "Show 9H/20H + 9L/20L Cross Power Dots", group=groupEma, display=display.none)
+showEma920PowerText = input.bool(false, "Show 9/20 Cross Power Score Text", group=groupEma, display=display.none)
+ema920PowerMediumMin = input.float(45.0, "9/20 Dot Medium Power Min", minval=1.0, maxval=100.0, step=1.0, group=groupEma, display=display.none)
+ema920PowerLargeMin = input.float(70.0, "9/20 Dot Large Power Min", minval=1.0, maxval=100.0, step=1.0, group=groupEma, display=display.none)
+ema920BullDotOffsetATR = input.float(0.85, "9/20 Bull Dot DOWN Offset ATR", minval=0.05, maxval=5.0, step=0.05, group=groupEma, display=display.none)
+ema920BearDotOffsetATR = input.float(0.85, "9/20 Bear Dot UP Offset ATR", minval=0.05, maxval=5.0, step=0.05, group=groupEma, display=display.none)
+ema920PowerKeepLabels = input.int(120, "9/20 Power Dot History Count", minval=20, maxval=220, group=groupEma, display=display.none)
+colEma920PowerBull = input.color(color.new(color.green, 0), "9/20 Bull Power Dot Color", group=groupEma, display=display.none)
+colEma920PowerBear = input.color(color.new(color.red, 0), "9/20 Bear Power Dot Color", group=groupEma, display=display.none)
+colEma920PowerBoundary = input.color(color.new(color.navy, 0), "9/20 Dot Dark Blue Boundary", group=groupEma, display=display.none)
 
 //=========================================================
 // CANDLE BUY/SELL PRESSURE FILL
 //=========================================================
 groupCandle = "Candle Buy/Sell Pressure"
-showCandlePressure = input.bool(true, "Show BUY(Blue)/SELL(Yellow) Pressure Inside Candle", group=groupCandle)
-candleSegWidth = input.int(6, "Segment Width", minval=1, maxval=20, group=groupCandle)
-candleHistory = input.int(20, "Visible History (Bars)", minval=5, maxval=60, group=groupCandle)
-colBuyPressure = input.color(color.new(color.blue, 0), "BUY Pressure Color", group=groupCandle)
-colSellPressure = input.color(color.new(color.yellow, 0), "SELL Pressure Color", group=groupCandle)
+showCandlePressure = input.bool(true, "Show BUY(Blue)/SELL(Yellow) Pressure Inside Candle", group=groupCandle, display=display.none)
+candleSegWidth = input.int(6, "Segment Width", minval=1, maxval=20, group=groupCandle, display=display.none)
+candleHistory = input.int(20, "Visible History (Bars)", minval=5, maxval=60, group=groupCandle, display=display.none)
+colBuyPressure = input.color(color.new(color.blue, 0), "BUY Pressure Color", group=groupCandle, display=display.none)
+colSellPressure = input.color(color.new(color.yellow, 0), "SELL Pressure Color", group=groupCandle, display=display.none)
 
 //=========================================================
 // PIVOT POINTS
 //=========================================================
 groupPivot = "Pivot Points"
-showPivots = input.bool(true, "Show Pivot / R1 R2 R3 / S1 S2 S3", group=groupPivot)
-useChartTfPivot = input.bool(false, "Use Current Chart Timeframe For Pivot", group=groupPivot)
-pivotTfInput = input.timeframe("D", "Pivot Level Timeframe", group=groupPivot)
-colPivotLevels = input.color(color.new(color.rgb(255, 215, 0), 0), "Pivot/R/S Color", group=groupPivot)
-widPivotLevels = input.int(1, "Pivot/R/S Line Thickness", minval=1, maxval=6, group=groupPivot)
+showPivots = input.bool(true, "Show Pivot / R1 R2 R3 / S1 S2 S3", group=groupPivot, display=display.none)
+useChartTfPivot = input.bool(false, "Use Current Chart Timeframe For Pivot", group=groupPivot, display=display.none)
+pivotTfInput = input.timeframe("D", "Pivot Level Timeframe", group=groupPivot, display=display.none)
+colPivotLevels = input.color(color.new(color.rgb(255, 215, 0), 0), "Pivot/R/S Color", group=groupPivot, display=display.none)
+widPivotLevels = input.int(1, "Pivot/R/S Line Thickness", minval=1, maxval=6, group=groupPivot, display=display.none)
 
 //=========================================================
 // CURRENT PRICE LINE
 //=========================================================
 groupCurrentPrice = "Current Price Line"
-showCurrentPriceLine = input.bool(true, "Show Current Price Line", group=groupCurrentPrice, tooltip="A dotted reference line at the current close, extending right. TradingView's own built-in last-price line can't be restyled from a script - this is a separate, script-drawn line for that purpose.")
-colCurrentPriceLine = input.color(color.new(color.rgb(30, 30, 30), 0), "Current Price Line Color", group=groupCurrentPrice)
-widCurrentPriceLine = input.int(2, "Current Price Line Thickness", minval=1, maxval=6, group=groupCurrentPrice)
+showCurrentPriceLine = input.bool(true, "Show Current Price Line", group=groupCurrentPrice, tooltip="A dotted reference line at the current close, extending right. TradingView's own built-in last-price line can't be restyled from a script - this is a separate, script-drawn line for that purpose.", display=display.none)
+colCurrentPriceLine = input.color(color.new(color.rgb(30, 30, 30), 0), "Current Price Line Color", group=groupCurrentPrice, display=display.none)
+widCurrentPriceLine = input.int(2, "Current Price Line Thickness", minval=1, maxval=6, group=groupCurrentPrice, display=display.none)
 
 //=========================================================
 // BEST ENTRY PRICE
 //=========================================================
 groupBestEntry = "Best Entry Price"
-showBestEntry = input.bool(true, "Show Best Entry Price Line", group=groupBestEntry, tooltip="The nearest active zone edge in the Market Force Score's favored direction - the top of an active Demand zone for a buy, the bottom of an active Supply zone for a sell (a retest entry, not a chase). Falls back to the B/S Trigger breakout level when there's no active zone on that side yet.")
-colBestEntryBull = input.color(color.new(color.lime, 0), "Best Buy Entry Color", group=groupBestEntry)
-colBestEntryBear = input.color(color.new(color.red, 0), "Best Sell Entry Color", group=groupBestEntry)
-widBestEntry = input.int(2, "Best Entry Line Thickness", minval=1, maxval=6, group=groupBestEntry)
-bestEntryMaxATR = input.float(1.0, "Best Entry Max Distance (x ATR)", minval=0.2, step=0.1, group=groupBestEntry, tooltip="Caps how far the Best Entry level can sit from the current close. The nearest active zone edge can legitimately be far from price (it's just the last zone that formed, not necessarily a near one) - too far and it eats into the move available before TP. If the zone edge exceeds this distance, falls back to a level exactly this many ATRs from price instead, so the entry stays realistically reachable.")
+showBestEntry = input.bool(true, "Show Best Entry Price Line", group=groupBestEntry, tooltip="The nearest active zone edge in the Market Force Score's favored direction - the top of an active Demand zone for a buy, the bottom of an active Supply zone for a sell (a retest entry, not a chase). Falls back to the B/S Trigger breakout level when there's no active zone on that side yet.", display=display.none)
+colBestEntryBull = input.color(color.new(color.lime, 0), "Best Buy Entry Color", group=groupBestEntry, display=display.none)
+colBestEntryBear = input.color(color.new(color.red, 0), "Best Sell Entry Color", group=groupBestEntry, display=display.none)
+widBestEntry = input.int(2, "Best Entry Line Thickness", minval=1, maxval=6, group=groupBestEntry, display=display.none)
+bestEntryMaxATR = input.float(1.0, "Best Entry Max Distance (x ATR)", minval=0.2, step=0.1, group=groupBestEntry, tooltip="Caps how far the Best Entry level can sit from the current close. The nearest active zone edge can legitimately be far from price (it's just the last zone that formed, not necessarily a near one) - too far and it eats into the move available before TP. If the zone edge exceeds this distance, falls back to a level exactly this many ATRs from price instead, so the entry stays realistically reachable.", display=display.none)
 
 //=========================================================
 // STOP LOSS LINE
 //=========================================================
 groupSLLine = "Stop Loss Line"
-showSLLine = input.bool(true, "Show Stop Loss Line", group=groupSLLine, tooltip="The current trailing Stop Loss (longSL for a bullish bias, shortSL for a bearish one) - the same level strategy.exit() actually uses. Unlike the other lines, this one only ever moves in the favorable direction once a directional stance is established, matching a real trailing stop.")
-colSLLine = input.color(color.new(color.red, 0), "Stop Loss Line Color", group=groupSLLine)
-widSLLine = input.int(2, "Stop Loss Line Thickness", minval=1, maxval=6, group=groupSLLine)
+showSLLine = input.bool(true, "Show Stop Loss Line", group=groupSLLine, tooltip="The current trailing Stop Loss (longSL for a bullish bias, shortSL for a bearish one) - the same level strategy.exit() actually uses. Unlike the other lines, this one only ever moves in the favorable direction once a directional stance is established, matching a real trailing stop.", display=display.none)
+colSLLine = input.color(color.new(color.red, 0), "Stop Loss Line Color", group=groupSLLine, display=display.none)
+widSLLine = input.int(2, "Stop Loss Line Thickness", minval=1, maxval=6, group=groupSLLine, display=display.none)
 
 //=========================================================
 // TAKE PROFIT LINES
 //=========================================================
 groupTPLines = "Take Profit Lines"
-showTPLines = input.bool(true, "Show Take Profit Lines", group=groupTPLines, tooltip="TP1 (first target) and TP2 (final target - the same level strategy.exit() actually uses as its limit) for the current bias.")
-colTP1Line = input.color(color.new(color.teal, 0), "TP1 Line Color", group=groupTPLines)
-colTP2Line = input.color(color.new(color.green, 0), "TP2 Line Color", group=groupTPLines)
-widTPLines = input.int(2, "Take Profit Line Thickness", minval=1, maxval=6, group=groupTPLines)
+showTPLines = input.bool(true, "Show Take Profit Lines", group=groupTPLines, tooltip="TP1 (first target) and TP2 (final target - the same level strategy.exit() actually uses as its limit) for the current bias.", display=display.none)
+colTP1Line = input.color(color.new(color.teal, 0), "TP1 Line Color", group=groupTPLines, display=display.none)
+colTP2Line = input.color(color.new(color.green, 0), "TP2 Line Color", group=groupTPLines, display=display.none)
+widTPLines = input.int(2, "Take Profit Line Thickness", minval=1, maxval=6, group=groupTPLines, display=display.none)
 
 //=========================================================
 // PERFECT POSITION (PP)
 //=========================================================
 groupPP = "Perfect Position (PP) Entry Marker"
-showPerfectPosition = input.bool(true, "Show Perfect Position (PP) Vertical Line", group=groupPP, tooltip="Marks a bar where a majority of the currently visible 9/20/50/200 High+Low EMA lines simultaneously bend (change slope direction) against the prevailing structure bias - e.g. bending up while structure is BEARISH. A cluster reversal read across all 8 lines, not a single-line signal. The required majority scales with how many of the 8 lines are visible: 5 of 8 when all are shown, proportionally fewer if some are hidden. Note: Pine cannot query the chart's actual rendered price-axis bounds, so this draws tall (not a literal edge-to-edge) to avoid distorting chart auto-scale.")
-colPerfectPosition = input.color(color.new(color.rgb(0, 0, 139), 0), "PP Line/Label Color", group=groupPP)
-widPerfectPosition = input.int(2, "PP Line Thickness", minval=1, maxval=6, group=groupPP)
-ppBendWindow = input.int(4, "PP Curvature Window (Bars)", minval=2, maxval=30, group=groupPP, tooltip="A line counts as reversing when its net move over the last N bars is opposite (or noticeably smaller than) its net move over the N bars before that - a smoothed curvature check, not a single-bar comparison, so it isn't thrown off by normal EMA jitter. Smaller = fires closer to where the bend actually starts but noisier (values of 2-3 fired on noise, not real reversals, in testing), larger = smoother but confirms later.")
-ppCooldownBars = input.int(5, "PP Cooldown (Bars)", minval=1, maxval=100, group=groupPP, tooltip="Minimum bars between two PP markers - stops a burst of near-simultaneous triggers around one reversal from drawing several overlapping lines. Set too high, it can also block a second, genuinely distinct reversal that happens to follow soon after the first one - lower this if two real turns close together aren't both getting marked.")
-ppPivotBars = input.int(3, "PP Pivot Left/Right Bars", minval=1, maxval=20, group=groupPP, tooltip="How many bars on each side must be higher/lower for a swing to count as a PP pivot. Independent from the main \"Structure Pivot Left/Right Bars\" setting, and usually smaller/more sensitive - PP is meant to catch minor local turns too, not just the major swings the BOS/CHoCH structure engine deliberately limits itself to.")
+showPerfectPosition = input.bool(true, "Show Perfect Position (PP) Vertical Line", group=groupPP, tooltip="Marks a bar where a majority of the currently visible 9/20/50/200 High+Low EMA lines simultaneously bend (change slope direction) against the prevailing structure bias - e.g. bending up while structure is BEARISH. A cluster reversal read across all 8 lines, not a single-line signal. The required majority scales with how many of the 8 lines are visible: 5 of 8 when all are shown, proportionally fewer if some are hidden. Note: Pine cannot query the chart's actual rendered price-axis bounds, so this draws tall (not a literal edge-to-edge) to avoid distorting chart auto-scale.", display=display.none)
+colPerfectPosition = input.color(color.new(color.rgb(0, 0, 139), 0), "PP Line/Label Color", group=groupPP, display=display.none)
+widPerfectPosition = input.int(2, "PP Line Thickness", minval=1, maxval=6, group=groupPP, display=display.none)
+ppBendWindow = input.int(4, "PP Curvature Window (Bars)", minval=2, maxval=30, group=groupPP, tooltip="A line counts as reversing when its net move over the last N bars is opposite (or noticeably smaller than) its net move over the N bars before that - a smoothed curvature check, not a single-bar comparison, so it isn't thrown off by normal EMA jitter. Smaller = fires closer to where the bend actually starts but noisier (values of 2-3 fired on noise, not real reversals, in testing), larger = smoother but confirms later.", display=display.none)
+ppCooldownBars = input.int(5, "PP Cooldown (Bars)", minval=1, maxval=100, group=groupPP, tooltip="Minimum bars between two PP markers - stops a burst of near-simultaneous triggers around one reversal from drawing several overlapping lines. Set too high, it can also block a second, genuinely distinct reversal that happens to follow soon after the first one - lower this if two real turns close together aren't both getting marked.", display=display.none)
+ppPivotBars = input.int(3, "PP Pivot Left/Right Bars", minval=1, maxval=20, group=groupPP, tooltip="How many bars on each side must be higher/lower for a swing to count as a PP pivot. Independent from the main \"Structure Pivot Left/Right Bars\" setting, and usually smaller/more sensitive - PP is meant to catch minor local turns too, not just the major swings the BOS/CHoCH structure engine deliberately limits itself to.", display=display.none)
 
 //=========================================================
 // PREDICTABLE TARGET (NEXT BAR)
 //=========================================================
 groupNextTarget = "Predictable Target (Next Bar)"
-showNextTarget = input.bool(true, "Show Predictable Target Range Box", group=groupNextTarget, tooltip="A volatility-based projection, not a guaranteed prediction: current price +/- one ATR (this chart's typical single-bar range) in whichever direction the Market Force Score currently favors, labeled with how many minutes the chart's own timeframe represents.")
-colNextTargetBull = input.color(color.new(color.lime, 70), "Bullish Target Box Color", group=groupNextTarget)
-colNextTargetBear = input.color(color.new(color.red, 70), "Bearish Target Box Color", group=groupNextTarget)
+showNextTarget = input.bool(true, "Show Predictable Target Range Box", group=groupNextTarget, tooltip="A volatility-based projection, not a guaranteed prediction: current price +/- one ATR (this chart's typical single-bar range) in whichever direction the Market Force Score currently favors, labeled with how many minutes the chart's own timeframe represents.", display=display.none)
+colNextTargetBull = input.color(color.new(color.lime, 70), "Bullish Target Box Color", group=groupNextTarget, display=display.none)
+colNextTargetBear = input.color(color.new(color.red, 70), "Bearish Target Box Color", group=groupNextTarget, display=display.none)
 
 //=========================================================
 // ORDER BLOCKS / DEMAND-SUPPLY ZONES
 //=========================================================
 groupZone = "Order Blocks (Demand / Supply Zones)"
-obLookback = input.int(20, "Order Block Search Lookback", minval=3, group=groupZone)
-obLifeBars = input.int(40, "Order Block Life (Bars)", minval=1, group=groupZone)
-obMaxDistanceATR = input.float(6.0, "Order Block Max Distance From Price (ATR, 0=disabled)", minval=0.0, step=0.5, group=groupZone)
-zoneNearATR = input.float(0.75, "Near-Zone Distance (ATR)", minval=0.1, step=0.05, group=groupZone)
-compressionATR = input.float(1.0, "Range Compression Max Gap (ATR)", minval=0.1, step=0.05, group=groupZone)
-retestWindowBars = input.int(20, "Retest Confirmation Window (Bars)", minval=1, group=groupZone)
-colDemandZoneFill = input.color(color.new(color.green, 82), "Demand Zone Fill", group=groupZone)
-colDemandZoneBorder = input.color(color.rgb(0, 100, 0), "Demand Zone Border", group=groupZone)
-colSupplyZoneFill = input.color(color.new(color.red, 82), "Supply Zone Fill", group=groupZone)
-colSupplyZoneBorder = input.color(color.red, "Supply Zone Border", group=groupZone)
-zoneLabelSpacingMult = input.float(2.0, "Zone Info Label Spacing (x Zone Width)", minval=0.5, maxval=20.0, step=0.5, group=groupZone, tooltip="How far past the zone's own right boundary the Demand/Supply info labels (STR/VOL/WIDTH/UNREALIZED) sit, as a multiple of that zone's own width - self-scales with the zone instead of a fixed bar count, so it stays clear of the box at any zoom. Raise this directly if it's still landing too close.")
+obLookback = input.int(20, "Order Block Search Lookback", minval=3, group=groupZone, display=display.none)
+obLifeBars = input.int(40, "Order Block Life (Bars)", minval=1, group=groupZone, display=display.none)
+obMaxDistanceATR = input.float(6.0, "Order Block Max Distance From Price (ATR, 0=disabled)", minval=0.0, step=0.5, group=groupZone, display=display.none)
+zoneNearATR = input.float(0.75, "Near-Zone Distance (ATR)", minval=0.1, step=0.05, group=groupZone, display=display.none)
+compressionATR = input.float(1.0, "Range Compression Max Gap (ATR)", minval=0.1, step=0.05, group=groupZone, display=display.none)
+retestWindowBars = input.int(20, "Retest Confirmation Window (Bars)", minval=1, group=groupZone, display=display.none)
+colDemandZoneFill = input.color(color.new(color.green, 82), "Demand Zone Fill", group=groupZone, display=display.none)
+colDemandZoneBorder = input.color(color.rgb(0, 100, 0), "Demand Zone Border", group=groupZone, display=display.none)
+colSupplyZoneFill = input.color(color.new(color.red, 82), "Supply Zone Fill", group=groupZone, display=display.none)
+colSupplyZoneBorder = input.color(color.red, "Supply Zone Border", group=groupZone, display=display.none)
+zoneLabelSpacingMult = input.float(2.0, "Zone Info Label Spacing (x Zone Width)", minval=0.5, maxval=20.0, step=0.5, group=groupZone, tooltip="How far past the zone's own right boundary the Demand/Supply info labels (STR/VOL/WIDTH/UNREALIZED) sit, as a multiple of that zone's own width - self-scales with the zone instead of a fixed bar count, so it stays clear of the box at any zoom. Raise this directly if it's still landing too close.", display=display.none)
 
 //=========================================================
 // MARKET STRUCTURE (BOS / CHoCH)
 //=========================================================
 groupStruct = "Market Structure (BOS / CHoCH)"
-structLeftBars = input.int(5, "Structure Pivot Left Bars", minval=1, group=groupStruct)
-structRightBars = input.int(5, "Structure Pivot Right Bars", minval=1, group=groupStruct)
-showSwingLabels = input.bool(false, "Show HH/HL/LH/LL Swing Labels", group=groupStruct)
+structLeftBars = input.int(5, "Structure Pivot Left Bars", minval=1, group=groupStruct, display=display.none)
+structRightBars = input.int(5, "Structure Pivot Right Bars", minval=1, group=groupStruct, display=display.none)
+showSwingLabels = input.bool(false, "Show HH/HL/LH/LL Swing Labels", group=groupStruct, display=display.none)
 
 //=========================================================
 // TREND STRENGTH / MOMENTUM / MISC
 //=========================================================
 groupMisc = "Trend Strength & Indicator Settings"
-adxLen = input.int(14, "ADX/DMI Length", minval=1, group=groupMisc)
-adxSmoothLen = input.int(14, "ADX Smoothing", minval=1, group=groupMisc)
-adxTrendLevel = input.float(20.0, "ADX Trend Level", minval=1.0, step=0.5, group=groupMisc)
-atrLen = input.int(14, "ATR Length", minval=1, group=groupMisc)
-rsiLen = input.int(14, "RSI Length", minval=1, group=groupMisc)
-momLen = input.int(10, "Momentum Length", minval=1, group=groupMisc)
+adxLen = input.int(14, "ADX/DMI Length", minval=1, group=groupMisc, display=display.none)
+adxSmoothLen = input.int(14, "ADX Smoothing", minval=1, group=groupMisc, display=display.none)
+adxTrendLevel = input.float(20.0, "ADX Trend Level", minval=1.0, step=0.5, group=groupMisc, display=display.none)
+atrLen = input.int(14, "ATR Length", minval=1, group=groupMisc, display=display.none)
+rsiLen = input.int(14, "RSI Length", minval=1, group=groupMisc, display=display.none)
+momLen = input.int(10, "Momentum Length", minval=1, group=groupMisc, display=display.none)
 
 //=========================================================
 // MULTI-TIMEFRAME DASHBOARD
 //=========================================================
 groupMtf = "Multi-Timeframe Dashboard"
-mtfEnable = input.bool(true, "Enable MTF Alignment", group=groupMtf)
-mtfTf1 = input.timeframe("15", "MTF Timeframe 1", group=groupMtf)
-mtfTf2 = input.timeframe("60", "MTF Timeframe 2", group=groupMtf)
-showMtfIntuitionTable = input.bool(true, "Show Same-Instrument MTF Intuition Table", group=groupMtf, tooltip="Scans the current chart symbol across small and large timeframes and shows net intuition, probability, and prediction in a separate dashboard table.")
-mtfIntuitionPositionInput = input.string("Middle Right", "MTF Intuition Table Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMtf)
-mtfSmallTf1 = input.timeframe("1", "Small TF 1", group=groupMtf)
-mtfSmallTf2 = input.timeframe("3", "Small TF 2", group=groupMtf)
-mtfSmallTf3 = input.timeframe("5", "Small TF 3", group=groupMtf)
-mtfSmallTf4 = input.timeframe("15", "Small TF 4", group=groupMtf)
-mtfLargeTf1 = input.timeframe("30", "Large TF 1", group=groupMtf)
-mtfLargeTf2 = input.timeframe("60", "Large TF 2", group=groupMtf)
-mtfLargeTf3 = input.timeframe("240", "Large TF 3", group=groupMtf)
-mtfLargeTf4 = input.timeframe("D", "Large TF 4", group=groupMtf)
+mtfEnable = input.bool(true, "Enable MTF Alignment", group=groupMtf, display=display.none)
+mtfTf1 = input.timeframe("15", "MTF Timeframe 1", group=groupMtf, display=display.none)
+mtfTf2 = input.timeframe("60", "MTF Timeframe 2", group=groupMtf, display=display.none)
+showMtfIntuitionTable = input.bool(true, "Show Same-Instrument MTF Intuition Table", group=groupMtf, tooltip="Scans the current chart symbol across small and large timeframes and shows net intuition, probability, and prediction in a separate dashboard table.", display=display.none)
+mtfIntuitionPositionInput = input.string("Middle Right", "MTF Intuition Table Position", options=["Top Right", "Middle Right", "Bottom Right", "Top Left", "Middle Left", "Bottom Left"], group=groupMtf, display=display.none)
+mtfSmallTf1 = input.timeframe("1", "Small TF 1", group=groupMtf, display=display.none)
+mtfSmallTf2 = input.timeframe("3", "Small TF 2", group=groupMtf, display=display.none)
+mtfSmallTf3 = input.timeframe("5", "Small TF 3", group=groupMtf, display=display.none)
+mtfSmallTf4 = input.timeframe("15", "Small TF 4", group=groupMtf, display=display.none)
+mtfLargeTf1 = input.timeframe("30", "Large TF 1", group=groupMtf, display=display.none)
+mtfLargeTf2 = input.timeframe("60", "Large TF 2", group=groupMtf, display=display.none)
+mtfLargeTf3 = input.timeframe("240", "Large TF 3", group=groupMtf, display=display.none)
+mtfLargeTf4 = input.timeframe("D", "Large TF 4", group=groupMtf, display=display.none)
 
 //=========================================================
 // TAKE-PROFIT / STOP-LOSS / INVALIDATION ENGINE
 //=========================================================
 groupTpSl = "Take-Profit / Stop-Loss / Invalidation"
-slAtrMult = input.float(1.5, "Stop-Loss ATR Multiplier", minval=0.1, step=0.1, group=groupTpSl)
-tp1AtrMult = input.float(1.5, "Take-Profit 1 ATR Multiplier (1R)", minval=0.1, step=0.1, group=groupTpSl)
-tp2AtrMult = input.float(3.0, "Take-Profit 2 ATR Multiplier (2R)", minval=0.1, step=0.1, group=groupTpSl)
-invalidBufferATR = input.float(0.20, "Invalidation Buffer (ATR)", minval=0.0, step=0.05, group=groupTpSl)
+slAtrMult = input.float(1.5, "Stop-Loss ATR Multiplier", minval=0.1, step=0.1, group=groupTpSl, display=display.none)
+tp1AtrMult = input.float(1.5, "Take-Profit 1 ATR Multiplier (1R)", minval=0.1, step=0.1, group=groupTpSl, display=display.none)
+tp2AtrMult = input.float(3.0, "Take-Profit 2 ATR Multiplier (2R)", minval=0.1, step=0.1, group=groupTpSl, display=display.none)
+invalidBufferATR = input.float(0.20, "Invalidation Buffer (ATR)", minval=0.0, step=0.05, group=groupTpSl, display=display.none)
 
 //=========================================================
 // MARKET FORCE SCORE / ENTRY GRADE
 //=========================================================
 groupGrade = "Market Force Score / Entry Grade"
-gradeAPlusMin = input.int(85, "A+ Minimum Score", minval=50, maxval=100, group=groupGrade)
-gradeAMin = input.int(70, "A Minimum Score", minval=40, maxval=100, group=groupGrade)
-gradeBMin = input.int(55, "B Minimum Score", minval=20, maxval=100, group=groupGrade)
-minGradeToTradeInput = input.string("B", "Minimum Grade To Take a Backtest Trade", options=["A+", "A", "B", "Any (ignore grade)"], group=groupGrade)
+gradeAPlusMin = input.int(85, "A+ Minimum Score", minval=50, maxval=100, group=groupGrade, display=display.none)
+gradeAMin = input.int(70, "A Minimum Score", minval=40, maxval=100, group=groupGrade, display=display.none)
+gradeBMin = input.int(55, "B Minimum Score", minval=20, maxval=100, group=groupGrade, display=display.none)
+minGradeToTradeInput = input.string("B", "Minimum Grade To Take a Backtest Trade", options=["A+", "A", "B", "Any (ignore grade)"], group=groupGrade, display=display.none)
 
 //=========================================================
 // SESSION FILTER
 //=========================================================
 groupSession = "Session Filter (Opening / Mid-Day / Closing)"
-sessionTimezone = input.string("Chart Timezone (Default)", "Session Timezone", options=["Chart Timezone (Default)", "Exchange", "UTC", "Pacific/Honolulu", "America/Anchorage", "America/Los_Angeles", "America/Vancouver", "America/Tijuana", "America/Phoenix", "America/Denver", "America/Chihuahua", "America/Chicago", "America/Mexico_City", "America/El_Salvador", "America/Bogota", "America/Lima", "America/New_York", "America/Toronto", "America/Panama", "America/Caracas", "America/Santiago", "America/Halifax", "America/La_Paz", "America/Sao_Paulo", "America/Argentina/Buenos_Aires", "America/Montevideo", "Atlantic/Azores", "Atlantic/Cape_Verde", "Europe/London", "Europe/Lisbon", "Africa/Casablanca", "Europe/Paris", "Europe/Berlin", "Europe/Madrid", "Europe/Rome", "Africa/Lagos", "Europe/Athens", "Europe/Helsinki", "Europe/Kiev", "Africa/Cairo", "Africa/Johannesburg", "Europe/Moscow", "Europe/Istanbul", "Asia/Riyadh", "Africa/Nairobi", "Asia/Tehran", "Asia/Dubai", "Asia/Baku", "Asia/Kabul", "Asia/Karachi", "Asia/Tashkent", "Asia/Kolkata", "Asia/Colombo", "Asia/Kathmandu", "Asia/Dhaka", "Asia/Almaty", "Asia/Yangon", "Asia/Bangkok", "Asia/Jakarta", "Asia/Ho_Chi_Minh", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Manila", "Australia/Perth", "Asia/Tokyo", "Asia/Seoul", "Australia/Darwin", "Australia/Sydney", "Australia/Brisbane", "Pacific/Noumea", "Pacific/Auckland", "Pacific/Fiji", "Pacific/Tongatapu"], group=groupSession, tooltip="\"Chart Timezone (Default)\" tracks whatever timezone your TradingView chart itself is set to (Chart Settings > Symbol > Timezone, or the clock icon on the time axis), so the session window always matches your chart's own time axis without picking one manually. \"Exchange\" instead always uses this symbol's own exchange timezone, regardless of how your chart is displayed - matches TradingView's own chart-timezone picker, which offers the same two special options alongside specific cities. Pick a specific city/timezone instead to track a session window fixed to a particular exchange, independent of both the chart display and this symbol's own exchange.")
-sessionStartHour = input.int(9, "Session Start Hour", minval=0, maxval=23, group=groupSession)
-sessionStartMinute = input.int(15, "Session Start Minute", minval=0, maxval=59, group=groupSession)
-sessionEndHour = input.int(15, "Session End Hour", minval=0, maxval=23, group=groupSession)
-sessionEndMinute = input.int(30, "Session End Minute", minval=0, maxval=59, group=groupSession)
-openingWindowMin = input.int(30, "Opening Window Length (Minutes)", minval=1, maxval=180, group=groupSession)
-closingWindowMin = input.int(30, "Closing Window Length (Minutes)", minval=1, maxval=180, group=groupSession)
+sessionTimezone = input.string("Chart Timezone (Default)", "Session Timezone", options=["Chart Timezone (Default)", "Exchange", "UTC", "Pacific/Honolulu", "America/Anchorage", "America/Los_Angeles", "America/Vancouver", "America/Tijuana", "America/Phoenix", "America/Denver", "America/Chihuahua", "America/Chicago", "America/Mexico_City", "America/El_Salvador", "America/Bogota", "America/Lima", "America/New_York", "America/Toronto", "America/Panama", "America/Caracas", "America/Santiago", "America/Halifax", "America/La_Paz", "America/Sao_Paulo", "America/Argentina/Buenos_Aires", "America/Montevideo", "Atlantic/Azores", "Atlantic/Cape_Verde", "Europe/London", "Europe/Lisbon", "Africa/Casablanca", "Europe/Paris", "Europe/Berlin", "Europe/Madrid", "Europe/Rome", "Africa/Lagos", "Europe/Athens", "Europe/Helsinki", "Europe/Kiev", "Africa/Cairo", "Africa/Johannesburg", "Europe/Moscow", "Europe/Istanbul", "Asia/Riyadh", "Africa/Nairobi", "Asia/Tehran", "Asia/Dubai", "Asia/Baku", "Asia/Kabul", "Asia/Karachi", "Asia/Tashkent", "Asia/Kolkata", "Asia/Colombo", "Asia/Kathmandu", "Asia/Dhaka", "Asia/Almaty", "Asia/Yangon", "Asia/Bangkok", "Asia/Jakarta", "Asia/Ho_Chi_Minh", "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Singapore", "Asia/Manila", "Australia/Perth", "Asia/Tokyo", "Asia/Seoul", "Australia/Darwin", "Australia/Sydney", "Australia/Brisbane", "Pacific/Noumea", "Pacific/Auckland", "Pacific/Fiji", "Pacific/Tongatapu"], group=groupSession, tooltip="\"Chart Timezone (Default)\" tracks whatever timezone your TradingView chart itself is set to (Chart Settings > Symbol > Timezone, or the clock icon on the time axis), so the session window always matches your chart's own time axis without picking one manually. \"Exchange\" instead always uses this symbol's own exchange timezone, regardless of how your chart is displayed - matches TradingView's own chart-timezone picker, which offers the same two special options alongside specific cities. Pick a specific city/timezone instead to track a session window fixed to a particular exchange, independent of both the chart display and this symbol's own exchange.", display=display.none)
+sessionStartHour = input.int(9, "Session Start Hour", minval=0, maxval=23, group=groupSession, display=display.none)
+sessionStartMinute = input.int(15, "Session Start Minute", minval=0, maxval=59, group=groupSession, display=display.none)
+sessionEndHour = input.int(15, "Session End Hour", minval=0, maxval=23, group=groupSession, display=display.none)
+sessionEndMinute = input.int(30, "Session End Minute", minval=0, maxval=59, group=groupSession, display=display.none)
+openingWindowMin = input.int(30, "Opening Window Length (Minutes)", minval=1, maxval=180, group=groupSession, display=display.none)
+closingWindowMin = input.int(30, "Closing Window Length (Minutes)", minval=1, maxval=180, group=groupSession, display=display.none)
 
 //=========================================================
 // TRADE FILTER TOGGLES (each independently configurable, per spec)
 //=========================================================
 groupFilters = "Trade Filter Toggles"
-useTrapDetection = input.bool(true, "Use Trap Detection", group=groupFilters)
-useLiquiditySweep = input.bool(true, "Use Liquidity Sweep Detection", group=groupFilters)
-useAdvanceEntry = input.bool(true, "Use Advance Entry (ADV Watch)", group=groupFilters)
-useMtfAlignment = input.bool(true, "Use MTF Alignment Filter", group=groupFilters)
-useTriggerInvalidation = input.bool(true, "Use Trigger / Invalidation Levels", group=groupFilters)
-useAvoidChase = input.bool(true, "Use Avoid-Chase Logic", group=groupFilters)
-chaseDistanceATR = input.float(2.5, "Avoid-Chase Distance (ATR from EMA9 mid)", minval=0.5, step=0.25, group=groupFilters)
+useTrapDetection = input.bool(true, "Use Trap Detection", group=groupFilters, display=display.none)
+useLiquiditySweep = input.bool(true, "Use Liquidity Sweep Detection", group=groupFilters, display=display.none)
+useAdvanceEntry = input.bool(true, "Use Advance Entry (ADV Watch)", group=groupFilters, display=display.none)
+useMtfAlignment = input.bool(true, "Use MTF Alignment Filter", group=groupFilters, display=display.none)
+useTriggerInvalidation = input.bool(true, "Use Trigger / Invalidation Levels", group=groupFilters, display=display.none)
+useAvoidChase = input.bool(true, "Use Avoid-Chase Logic", group=groupFilters, display=display.none)
+chaseDistanceATR = input.float(2.5, "Avoid-Chase Distance (ATR from EMA9 mid)", minval=0.5, step=0.25, group=groupFilters, display=display.none)
 
 //=========================================================
 // BACKTEST / STRATEGY EXECUTION
 //=========================================================
 groupBacktest = "Backtest / Strategy Execution"
-enableBacktestOrders = input.bool(true, "Place Backtest Orders (uncheck to use as a pure signal indicator)", group=groupBacktest)
-safeCooldownBars = input.int(5, "Signal Cooldown Bars", minval=1, group=groupBacktest)
-safeConfirmBars = input.int(2, "Confirmation Bars", minval=1, maxval=5, group=groupBacktest, tooltip="How many consecutive bars the EMA9 slope reversal must hold before firing. Higher = fewer false signals, later entries.")
-safeRequireConfluence = input.bool(true, "Require Both EMA9 High & Low To Agree", group=groupBacktest, tooltip="A Sell signal also requires EMA9-Low to not be rising right now, not just EMA9-High turning down - otherwise a normal pause inside an intact uptrend gets flagged as a sell right before the rally continues. Mirrored for Buy.")
-safeMinSlopeATR = input.float(0.05, "Minimum EMA9 Slope Change (ATR)", minval=0.0, step=0.01, group=groupBacktest)
+enableBacktestOrders = input.bool(true, "Place Backtest Orders (uncheck to use as a pure signal indicator)", group=groupBacktest, display=display.none)
+safeCooldownBars = input.int(5, "Signal Cooldown Bars", minval=1, group=groupBacktest, display=display.none)
+safeConfirmBars = input.int(2, "Confirmation Bars", minval=1, maxval=5, group=groupBacktest, tooltip="How many consecutive bars the EMA9 slope reversal must hold before firing. Higher = fewer false signals, later entries.", display=display.none)
+safeRequireConfluence = input.bool(true, "Require Both EMA9 High & Low To Agree", group=groupBacktest, tooltip="A Sell signal also requires EMA9-Low to not be rising right now, not just EMA9-High turning down - otherwise a normal pause inside an intact uptrend gets flagged as a sell right before the rally continues. Mirrored for Buy.", display=display.none)
+safeMinSlopeATR = input.float(0.05, "Minimum EMA9 Slope Change (ATR)", minval=0.0, step=0.01, group=groupBacktest, display=display.none)
 
 //=========================================================
 // WEBHOOK / JSON ALERTS
 //=========================================================
 groupWebhook = "Webhook / JSON Alerts"
-webhookNote = input.bool(true, "Format Alerts As JSON (for TradingView webhook automation)", group=groupWebhook, tooltip="This only formats the alert() and strategy.entry/exit alert_message text as a JSON payload - you still create the actual alert in TradingView (right-click > Add Alert, or the Alert button) and paste your webhook URL into that alert's Notifications tab. Pine cannot send HTTP requests or manage webhook URLs itself.")
+webhookNote = input.bool(true, "Format Alerts As JSON (for TradingView webhook automation)", group=groupWebhook, tooltip="This only formats the alert() and strategy.entry/exit alert_message text as a JSON payload - you still create the actual alert in TradingView (right-click > Add Alert, or the Alert button) and paste your webhook URL into that alert's Notifications tab. Pine cannot send HTTP requests or manage webhook URLs itself.", display=display.none)
 
 //=========================================================
 // MULTI-SYMBOL SCREENER (10 fixed slots - see header note on the 40
 // request.security() platform limit)
 //=========================================================
 groupScreener = "Multi-Symbol Screener (10 slots)"
-scanSym1 = input.symbol("", "Scan Symbol 1 (blank = disabled)", group=groupScreener)
-scanSym2 = input.symbol("", "Scan Symbol 2 (blank = disabled)", group=groupScreener)
-scanSym3 = input.symbol("", "Scan Symbol 3 (blank = disabled)", group=groupScreener)
-scanSym4 = input.symbol("", "Scan Symbol 4 (blank = disabled)", group=groupScreener)
-scanSym5 = input.symbol("", "Scan Symbol 5 (blank = disabled)", group=groupScreener)
-scanSym6 = input.symbol("", "Scan Symbol 6 (blank = disabled)", group=groupScreener)
-scanSym7 = input.symbol("", "Scan Symbol 7 (blank = disabled)", group=groupScreener)
-scanSym8 = input.symbol("", "Scan Symbol 8 (blank = disabled)", group=groupScreener)
-scanSym9 = input.symbol("", "Scan Symbol 9 (blank = disabled)", group=groupScreener)
-scanSym10 = input.symbol("", "Scan Symbol 10 (blank = disabled)", group=groupScreener)
+scanSym1 = input.symbol("", "Scan Symbol 1 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym2 = input.symbol("", "Scan Symbol 2 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym3 = input.symbol("", "Scan Symbol 3 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym4 = input.symbol("", "Scan Symbol 4 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym5 = input.symbol("", "Scan Symbol 5 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym6 = input.symbol("", "Scan Symbol 6 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym7 = input.symbol("", "Scan Symbol 7 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym8 = input.symbol("", "Scan Symbol 8 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym9 = input.symbol("", "Scan Symbol 9 (blank = disabled)", group=groupScreener, display=display.none)
+scanSym10 = input.symbol("", "Scan Symbol 10 (blank = disabled)", group=groupScreener, display=display.none)
 
 //=========================================================
 // ATM OPTION / OI (auto; degrades to N/A with no option chain)
 //=========================================================
 groupOpt = "ATM Option / OI (auto, N/A when no option chain)"
-autoBuildAtmSymbols = input.bool(true, "Auto Build ATM CE/PE Symbols", group=groupOpt)
-optionExchange = input.string("NSE", "Option Exchange Prefix", group=groupOpt)
-optionRoot = input.string("AUTO", "Option Root / Underlying", group=groupOpt)
-optionRootAutoMode = input.bool(true, "Auto Detect Option Root From Chart", group=groupOpt)
-useImmediateExpiry = input.bool(true, "Always Use Immediate Expiry", group=groupOpt)
-immediateExpiryDayNo = input.int(2, "Immediate Expiry Day Number (Mon=1..Fri=5)", minval=1, maxval=5, group=groupOpt)
-optionExpiryYYMMDD = input.string("", "Manual Expiry YYMMDD (Immediate Expiry Off)", group=groupOpt)
-expiryCutoffHourIST = input.int(15, "Expiry Cutoff Hour IST", minval=0, maxval=23, group=groupOpt)
-expiryCutoffMinuteIST = input.int(30, "Expiry Cutoff Minute IST", minval=0, maxval=59, group=groupOpt)
-strikeStep = input.int(50, "ATM Strike Step", minval=1, group=groupOpt)
-oiPressureOffsetPoints = input.int(200, "OI Pressure Offset Points", minval=0, step=50, group=groupOpt)
+autoBuildAtmSymbols = input.bool(true, "Auto Build ATM CE/PE Symbols", group=groupOpt, display=display.none)
+optionExchange = input.string("NSE", "Option Exchange Prefix", group=groupOpt, display=display.none)
+optionRoot = input.string("AUTO", "Option Root / Underlying", group=groupOpt, display=display.none)
+optionRootAutoMode = input.bool(true, "Auto Detect Option Root From Chart", group=groupOpt, display=display.none)
+useImmediateExpiry = input.bool(true, "Always Use Immediate Expiry", group=groupOpt, display=display.none)
+immediateExpiryDayNo = input.int(2, "Immediate Expiry Day Number (Mon=1..Fri=5)", minval=1, maxval=5, group=groupOpt, display=display.none)
+optionExpiryYYMMDD = input.string("", "Manual Expiry YYMMDD (Immediate Expiry Off)", group=groupOpt, display=display.none)
+expiryCutoffHourIST = input.int(15, "Expiry Cutoff Hour IST", minval=0, maxval=23, group=groupOpt, display=display.none)
+expiryCutoffMinuteIST = input.int(30, "Expiry Cutoff Minute IST", minval=0, maxval=59, group=groupOpt, display=display.none)
+strikeStep = input.int(50, "ATM Strike Step", minval=1, group=groupOpt, display=display.none)
+oiPressureOffsetPoints = input.int(200, "OI Pressure Offset Points", minval=0, step=50, group=groupOpt, display=display.none)
 
 //=========================================================
 // DASHBOARD ROW VISIBILITY
 //=========================================================
 groupRowVis = "Dashboard Row Visibility"
-showRowGrade = input.bool(true, "Entry Grade", group=groupRowVis)
-showRowForce = input.bool(true, "Market Force Score", group=groupRowVis)
-showRowTrend = input.bool(true, "Trend Strength", group=groupRowVis)
-showRowStructRow = input.bool(true, "Structure (BOS/CHoCH)", group=groupRowVis)
-showRowTrapRow = input.bool(true, "Trap Detection", group=groupRowVis)
-showRowSweepRow = input.bool(true, "Liquidity Sweep", group=groupRowVis)
-showRowAdvanceRow = input.bool(true, "Advance Entry", group=groupRowVis)
-showRowMtfRow = input.bool(true, "MTF Alignment", group=groupRowVis)
-showRowTriggerRow = input.bool(true, "B Trigger / S Trigger", group=groupRowVis, tooltip="Shows both the Buy trigger and Sell trigger rows on the Dashboard (and their explanations on the Signal Read table).")
-showRowAvoidChaseRow = input.bool(true, "Avoid-Chase", group=groupRowVis)
-showRowSession = input.bool(true, "Session", group=groupRowVis)
-showRowZone = input.bool(true, "Nearest Zone", group=groupRowVis)
-showRowMomentum = input.bool(true, "Momentum", group=groupRowVis)
-showRowTargets = input.bool(true, "TP1 / TP2 / SL", group=groupRowVis)
+showRowGrade = input.bool(true, "Entry Grade", group=groupRowVis, display=display.none)
+showRowForce = input.bool(true, "Market Force Score", group=groupRowVis, display=display.none)
+showRowTrend = input.bool(true, "Trend Strength", group=groupRowVis, display=display.none)
+showRowStructRow = input.bool(true, "Structure (BOS/CHoCH)", group=groupRowVis, display=display.none)
+showRowTrapRow = input.bool(true, "Trap Detection", group=groupRowVis, display=display.none)
+showRowSweepRow = input.bool(true, "Liquidity Sweep", group=groupRowVis, display=display.none)
+showRowAdvanceRow = input.bool(true, "Advance Entry", group=groupRowVis, display=display.none)
+showRowMtfRow = input.bool(true, "MTF Alignment", group=groupRowVis, display=display.none)
+showRowTriggerRow = input.bool(true, "B Trigger / S Trigger", group=groupRowVis, tooltip="Shows both the Buy trigger and Sell trigger rows on the Dashboard (and their explanations on the Signal Read table).", display=display.none)
+showRowAvoidChaseRow = input.bool(true, "Avoid-Chase", group=groupRowVis, display=display.none)
+showRowSession = input.bool(true, "Session", group=groupRowVis, display=display.none)
+showRowZone = input.bool(true, "Nearest Zone", group=groupRowVis, display=display.none)
+showRowMomentum = input.bool(true, "Momentum", group=groupRowVis, display=display.none)
+showRowTargets = input.bool(true, "TP1 / TP2 / SL", group=groupRowVis, display=display.none)
 
 //=========================================================
 // PRICE / EMA HIGH-LOW / VWAP / ATR / VOLUME / RSI
@@ -1689,7 +1704,7 @@ if barstate.islast
         demandBoxFill = demandActive ? colDemandZoneFill : color.new(colDemandZoneFill, 92)
         demandBoxBorder = demandActive ? colDemandZoneBorder : color.new(colDemandZoneBorder, 60)
         demandStatusText = demandActive ? "" : " (STALE)"
-        demandZoneBox := box.new(left=demandBorn, top=demandHigh, right=bar_index + 1, bottom=demandLow, xloc=xloc.bar_index, bgcolor=demandBoxFill, border_color=demandBoxBorder, border_style=demandActive ? line.style_solid : line.style_dashed)
+        demandZoneBox := box.new(left=f_draw_left(demandBorn), top=demandHigh, right=bar_index + 1, bottom=demandLow, xloc=xloc.bar_index, bgcolor=demandBoxFill, border_color=demandBoxBorder, border_style=demandActive ? line.style_solid : line.style_dashed)
         demandVolText = "\nVOL: " + f_format_vol(demandVolumeStored)
         demandVolatilityText = na(demandVolatilityRatio) ? "" : "\nWIDTH: " + str.tostring(demandVolatilityRatio, "#.##") + "x ATR"
         // Placed 2x the zone's own width past its right boundary, not a
@@ -1698,18 +1713,18 @@ if barstate.islast
         // label_right (not label_left) so the box extends further away
         // from the zone, never back toward it.
         demandZoneWidthBars = math.max(bar_index + 1 - demandBorn, 1)
-        demandLabelBarIndex = bar_index + 1 + math.round(demandZoneWidthBars * zoneLabelSpacingMult)
+        demandLabelBarIndex = f_draw_right(bar_index + 1 + math.round(demandZoneWidthBars * zoneLabelSpacingMult))
         demandZoneLabel := label.new(demandLabelBarIndex, demandHigh, "DEMAND" + demandStatusText + "\nSTR: " + str.tostring(demandScoreStored, "#.0") + demandVolText + demandOiText + demandVolatilityText + "\nUNREALIZED: " + str.tostring(demandUnrealizedCount), xloc=xloc.bar_index, style=label.style_label_right, color=demandBoxBorder, textcolor=color.white, size=size.small)
 
     if showOrderBlocks and not na(supplyHigh) and not na(supplyLow) and not supplyConflictsWithActiveDemand
         supplyBoxFill = supplyActive ? colSupplyZoneFill : color.new(colSupplyZoneFill, 92)
         supplyBoxBorder = supplyActive ? colSupplyZoneBorder : color.new(colSupplyZoneBorder, 60)
         supplyStatusText = supplyActive ? "" : " (STALE)"
-        supplyZoneBox := box.new(left=supplyBorn, top=supplyHigh, right=bar_index + 1, bottom=supplyLow, xloc=xloc.bar_index, bgcolor=supplyBoxFill, border_color=supplyBoxBorder, border_style=supplyActive ? line.style_solid : line.style_dashed)
+        supplyZoneBox := box.new(left=f_draw_left(supplyBorn), top=supplyHigh, right=bar_index + 1, bottom=supplyLow, xloc=xloc.bar_index, bgcolor=supplyBoxFill, border_color=supplyBoxBorder, border_style=supplyActive ? line.style_solid : line.style_dashed)
         supplyVolText = "\nVOL: " + f_format_vol(supplyVolumeStored)
         supplyVolatilityText = na(supplyVolatilityRatio) ? "" : "\nWIDTH: " + str.tostring(supplyVolatilityRatio, "#.##") + "x ATR"
         supplyZoneWidthBars = math.max(bar_index + 1 - supplyBorn, 1)
-        supplyLabelBarIndex = bar_index + 1 + math.round(supplyZoneWidthBars * zoneLabelSpacingMult)
+        supplyLabelBarIndex = f_draw_right(bar_index + 1 + math.round(supplyZoneWidthBars * zoneLabelSpacingMult))
         supplyZoneLabel := label.new(supplyLabelBarIndex, supplyHigh, "SUPPLY" + supplyStatusText + "\nSTR: " + str.tostring(supplyScoreStored, "#.0") + supplyVolText + supplyOiText + supplyVolatilityText + "\nUNREALIZED: " + str.tostring(supplyUnrealizedCount), xloc=xloc.bar_index, style=label.style_label_right, color=supplyBoxBorder, textcolor=color.white, size=size.small)
 
 //=========================================================
