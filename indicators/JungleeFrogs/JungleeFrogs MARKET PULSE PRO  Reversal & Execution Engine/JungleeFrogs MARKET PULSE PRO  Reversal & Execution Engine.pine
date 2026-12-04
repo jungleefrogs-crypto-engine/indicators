@@ -1,0 +1,1170 @@
+
+// @version=6
+indicator("JungleeFrogs MARKET PULSE PRO | Reversal & Execution Engine", overlay=true, scale=scale.none, max_labels_count=500)
+
+//=====================================================================
+// 01 | DASHBOARD & DISPLAY
+//=====================================================================
+
+groupDisplay = "01 | Dashboard & Display"
+
+showDashboard = input.bool(true, "Show Original Technical Data Table", group=groupDisplay)
+showDecisionBoard = input.bool(false, "Show Quick Decision Board", group=groupDisplay)
+
+dashboardPosition = input.string("Top Right", "Technical Dashboard Position",
+     options=["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Center", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"], group=groupDisplay)
+
+decisionBoardPosition = input.string("Bottom Left", "Quick Decision Board Position",
+     options=["Top Left", "Top Center", "Top Right", "Middle Left", "Middle Center", "Middle Right", "Bottom Left", "Bottom Center", "Bottom Right"], group=groupDisplay)
+
+dashboardFont = input.string("Small", "All Dashboard Font Sizes",
+     options=["Tiny", "Small", "Normal", "Large", "Huge"], group=groupDisplay)
+
+signalFont = input.string("Small", "Chart Signal Label Font Size",
+     options=["Tiny", "Small", "Normal", "Large", "Huge"], group=groupDisplay)
+
+showEMAs = input.bool(true, "Show EMA Lines", group=groupDisplay)
+showVWAP = input.bool(true, "Show VWAP", group=groupDisplay)
+showSwingLevels = input.bool(true, "Show Swing High / Low", group=groupDisplay)
+showStructureLabels = input.bool(true, "Show CHoCH / BOS Labels", group=groupDisplay)
+showReversalLabels = input.bool(true, "Show Early Reversal Labels", group=groupDisplay)
+showTradeLabels = input.bool(true, "Show Strong BUY / SELL Labels", group=groupDisplay)
+
+//=====================================================================
+// 02 | EMA CONFIGURATION
+//=====================================================================
+
+groupEMA = "02 | EMA Configuration"
+
+emaFastLength = input.int(9, "EMA 9 Length", minval=1, group=groupEMA)
+emaMediumLength = input.int(20, "EMA 20 Length", minval=1, group=groupEMA)
+emaSlowLength = input.int(50, "EMA 50 Length", minval=1, group=groupEMA)
+emaLongLength = input.int(200, "EMA 200 Length", minval=1, group=groupEMA)
+
+//=====================================================================
+// 03 | MARKET STRUCTURE
+//=====================================================================
+
+groupStructure = "03 | Market Structure"
+
+pivotLeft = input.int(3, "Swing Pivot Left Bars", minval=1, maxval=20, group=groupStructure)
+pivotRight = input.int(3, "Swing Pivot Right Bars", minval=1, maxval=20, group=groupStructure)
+
+breakOnClose = input.bool(true, "Confirm Break Using Candle Close", group=groupStructure)
+
+proximityATR = input.float(0.25, "Near Swing Level Distance (ATR)", minval=0.05, step=0.05, group=groupStructure)
+
+//=====================================================================
+// 04 | TECHNICAL INDICATORS
+//=====================================================================
+
+groupIndicators = "04 | Technical Indicators"
+
+rsiLength = input.int(14, "RSI Length", minval=1, group=groupIndicators)
+macdFast = input.int(12, "MACD Fast", minval=1, group=groupIndicators)
+macdSlow = input.int(26, "MACD Slow", minval=1, group=groupIndicators)
+macdSignalLength = input.int(9, "MACD Signal", minval=1, group=groupIndicators)
+
+volumeLength = input.int(20, "Volume SMA Length", minval=1, group=groupIndicators)
+volumeMultiplier = input.float(1.5, "High Volume Multiplier", minval=0.1, step=0.1, group=groupIndicators)
+
+atrLength = input.int(14, "ATR Length", minval=1, group=groupIndicators)
+
+//=====================================================================
+// 05 | OPEN INTEREST
+//=====================================================================
+
+groupOI = "05 | Open Interest"
+
+useOI = input.bool(false, "Enable Open Interest", group=groupOI)
+oiSymbol = input.symbol("BINANCE:BTCUSDT.P_OI", "Open Interest Symbol", group=groupOI)
+
+//=====================================================================
+// 06 | RISK MANAGEMENT
+//=====================================================================
+
+groupRisk = "06 | Risk Management"
+
+atrStopMultiplier = input.float(1.5, "ATR Stop Multiplier", minval=0.1, step=0.1, group=groupRisk)
+riskReward = input.float(2.0, "Risk / Reward Target", minval=0.1, step=0.1, group=groupRisk)
+minimumRR = input.float(2.0, "Minimum Execution R:R", minval=0.1, step=0.1, group=groupRisk)
+
+//=====================================================================
+// 07 | DECISION ENGINE
+//=====================================================================
+
+groupSignal = "07 | Decision Engine"
+
+minimumSignalScore = input.int(60, "Execution Score Threshold", minval=1, maxval=100, group=groupSignal)
+minimumMTFAlignment = input.int(3, "Minimum MTF Alignment", minval=1, maxval=4, group=groupSignal)
+
+//=====================================================================
+// 08 | COLOURS AND HELPERS
+//=====================================================================
+
+bullColor = color.rgb(30, 205, 135)
+bearColor = color.rgb(245, 75, 90)
+warningColor = color.rgb(245, 180, 65)
+neutralColor = color.rgb(150, 165, 180)
+
+panelBg = color.rgb(14, 22, 35)
+rowBg = color.rgb(23, 34, 49)
+headerBg = color.rgb(15, 75, 110)
+sectionBg = color.rgb(65, 48, 100)
+
+f_font(_value) =>
+    switch _value
+        "Tiny" => size.tiny
+        "Small" => size.small
+        "Normal" => size.normal
+        "Large" => size.large
+        "Huge" => size.huge
+        => size.small
+
+dashSize = f_font(dashboardFont)
+labelSize = f_font(signalFont)
+
+f_position(_position) =>
+    switch _position
+        "Top Left" => position.top_left
+        "Top Center" => position.top_center
+        "Top Right" => position.top_right
+        "Middle Left" => position.middle_left
+        "Middle Center" => position.middle_center
+        "Middle Right" => position.middle_right
+        "Bottom Left" => position.bottom_left
+        "Bottom Center" => position.bottom_center
+        => position.bottom_right
+
+f_gateText(_pass) =>
+    _pass ? "PASS" : "FAIL"
+
+f_statusColor(_pass) =>
+    _pass ? bullColor : bearColor
+
+//=====================================================================
+// 09 | EMA CALCULATIONS
+//=====================================================================
+
+ema9 = ta.ema(close, emaFastLength)
+ema20 = ta.ema(close, emaMediumLength)
+ema50 = ta.ema(close, emaSlowLength)
+ema200 = ta.ema(close, emaLongLength)
+
+plot(showEMAs ? ema9 : na, "EMA 9", color=color.orange, linewidth=4)
+plot(showEMAs ? ema20 : na, "EMA 20", color=color.green, linewidth=4)
+plot(showEMAs ? ema50 : na, "EMA 50", color=color.red, linewidth=4)
+plot(showEMAs ? ema200 : na, "EMA 200", color=color.blue, linewidth=4)
+
+emaBullish = ema9 > ema20 and ema20 > ema50
+emaBearish = ema9 < ema20 and ema20 < ema50
+
+longTrendFilter = close > ema50 and close > ema200
+shortTrendFilter = close < ema50 and close < ema200
+
+//=====================================================================
+// 10 | VWAP
+//=====================================================================
+
+vwapValue = ta.vwap(hlc3)
+vwapAvailable = not na(vwapValue)
+
+plot(showVWAP ? vwapValue : na, "VWAP", color=color.purple, linewidth=3)
+
+vwapBullish = vwapAvailable and close > vwapValue
+vwapBearish = vwapAvailable and close < vwapValue
+
+vwapStatus = not vwapAvailable ? "N/A" :
+     vwapBullish ? "ABOVE VWAP" :
+     vwapBearish ? "BELOW VWAP" : "AT VWAP"
+
+//=====================================================================
+// 11 | RSI / MACD / VOLUME / ATR
+//=====================================================================
+
+rsiValue = ta.rsi(close, rsiLength)
+
+[macdLine, macdSignal, macdHistogram] = ta.macd(
+     close, macdFast, macdSlow, macdSignalLength)
+
+volumeAverage = ta.sma(volume, volumeLength)
+highVolume = not na(volumeAverage) and volume > volumeAverage * volumeMultiplier
+
+atrValue = ta.atr(atrLength)
+
+rsiBullish = rsiValue > 50
+rsiBearish = rsiValue < 50
+
+macdBullish = macdLine > macdSignal
+macdBearish = macdLine < macdSignal
+
+volumeBullish = highVolume and close > open
+volumeBearish = highVolume and close < open
+
+//=====================================================================
+// 12 | OPEN INTEREST
+//=====================================================================
+
+oiValue = useOI ? request.security(
+     oiSymbol, timeframe.period, close, ignore_invalid_symbol=true) : na
+
+oiPrevious = useOI ? request.security(
+     oiSymbol, timeframe.period, close[1], ignore_invalid_symbol=true) : na
+
+oiAvailable = useOI and not na(oiValue) and not na(oiPrevious)
+
+oiRising = oiAvailable and oiValue > oiPrevious
+oiFalling = oiAvailable and oiValue < oiPrevious
+
+oiStatus = not useOI ? "DISABLED" :
+     not oiAvailable ? "N/A" :
+     oiRising ? "RISING" :
+     oiFalling ? "FALLING" : "FLAT"
+
+positioningStatus = not oiAvailable ? "N/A" :
+     oiRising and close > close[1] ? "LONG BUILDUP?" :
+     oiRising and close < close[1] ? "SHORT BUILDUP?" :
+     oiFalling and close > close[1] ? "SHORT COVER?" :
+     oiFalling and close < close[1] ? "LONG UNWIND?" : "NEUTRAL"
+
+// Price/OI interpretations are heuristic, not verified trader positions.
+
+//=====================================================================
+// 13 | MARKET STRUCTURE: SWING HIGH / LOW
+//=====================================================================
+
+pivotHigh = ta.pivothigh(high, pivotLeft, pivotRight)
+pivotLow = ta.pivotlow(low, pivotLeft, pivotRight)
+
+var float lastSwingHigh = na
+var float previousSwingHigh = na
+var float lastSwingLow = na
+var float previousSwingLow = na
+
+var string highStructure = "N/A"
+var string lowStructure = "N/A"
+
+if not na(pivotHigh)
+    previousSwingHigh := lastSwingHigh
+    lastSwingHigh := pivotHigh
+
+    if not na(previousSwingHigh)
+        highStructure := lastSwingHigh > previousSwingHigh ? "HH" :
+             lastSwingHigh < previousSwingHigh ? "LH" : "EQH"
+
+if not na(pivotLow)
+    previousSwingLow := lastSwingLow
+    lastSwingLow := pivotLow
+
+    if not na(previousSwingLow)
+        lowStructure := lastSwingLow > previousSwingLow ? "HL" :
+             lastSwingLow < previousSwingLow ? "LL" : "EQL"
+
+structureBullish = highStructure == "HH" and lowStructure == "HL"
+structureBearish = highStructure == "LH" and lowStructure == "LL"
+
+currentStructure = highStructure + " / " + lowStructure
+
+structureStatus = structureBullish ? "BULLISH HH / HL" :
+     structureBearish ? "BEARISH LH / LL" :
+     "MIXED / TRANSITIONING"
+
+//=====================================================================
+// 14 | INITIAL STRUCTURAL BREAK DETECTION
+//=====================================================================
+
+breakAboveSwing = not na(lastSwingHigh) and (
+     breakOnClose ?
+     close > lastSwingHigh and close[1] <= lastSwingHigh :
+     high > lastSwingHigh and high[1] <= lastSwingHigh)
+
+breakBelowSwing = not na(lastSwingLow) and (
+     breakOnClose ?
+     close < lastSwingLow and close[1] >= lastSwingLow :
+     low < lastSwingLow and low[1] >= lastSwingLow)
+
+//=====================================================================
+// 15 | REVERSAL STATE AND BOS REFERENCE LEVELS
+//=====================================================================
+
+// Reversal stages:
+// 0 = No active reversal
+// 1 = Early reversal: CHoCH detected
+// 2 = Developing: momentum / MTF support
+// 3 = Structurally confirmed: subsequent BOS detected
+
+var int structureTrend = 0
+var int reversalDirection = 0
+var int reversalStage = 0
+var int reversalStartBar = na
+
+var float bosReferenceHigh = na
+var float bosReferenceLow = na
+
+var string chochStatus = "NONE"
+var string bosStatus = "NONE"
+
+bullishChoch = false
+bearishChoch = false
+bullishBos = false
+bearishBos = false
+
+// Initialise trend from confirmed swing structure.
+if structureTrend == 0
+    if structureBullish
+        structureTrend := 1
+    else if structureBearish
+        structureTrend := -1
+
+// Detect CHoCH against the existing structural trend.
+if structureTrend == -1 and breakAboveSwing
+    bullishChoch := true
+    chochStatus := "BULLISH"
+    bosStatus := "WAITING"
+    reversalDirection := 1
+    reversalStage := 1
+    reversalStartBar := bar_index
+    bosReferenceHigh := na
+    bosReferenceLow := na
+    structureTrend := 1
+
+else if structureTrend == 1 and breakBelowSwing
+    bearishChoch := true
+    chochStatus := "BEARISH"
+    bosStatus := "WAITING"
+    reversalDirection := -1
+    reversalStage := 1
+    reversalStartBar := bar_index
+    bosReferenceHigh := na
+    bosReferenceLow := na
+    structureTrend := -1
+
+// Record a new confirmed swing after the CHoCH.
+// This becomes the separate BOS reference.
+
+if reversalDirection == 1 and reversalStage < 3 and
+     not na(pivotHigh) and not na(reversalStartBar) and
+     bar_index - pivotRight > reversalStartBar
+    bosReferenceHigh := pivotHigh
+
+if reversalDirection == -1 and reversalStage < 3 and
+     not na(pivotLow) and not na(reversalStartBar) and
+     bar_index - pivotRight > reversalStartBar
+    bosReferenceLow := pivotLow
+
+// Detect the subsequent structural break.
+
+bullishBOSBreak = reversalDirection == 1 and
+     reversalStage < 3 and not na(bosReferenceHigh) and
+     (breakOnClose ?
+     close > bosReferenceHigh and close[1] <= bosReferenceHigh :
+     high > bosReferenceHigh and high[1] <= bosReferenceHigh)
+
+bearishBOSBreak = reversalDirection == -1 and
+     reversalStage < 3 and not na(bosReferenceLow) and
+     (breakOnClose ?
+     close < bosReferenceLow and close[1] >= bosReferenceLow :
+     low < bosReferenceLow and low[1] >= bosReferenceLow)
+
+if bullishBOSBreak
+    bullishBos := true
+    bosStatus := "BULLISH"
+    reversalStage := 3
+
+if bearishBOSBreak
+    bearishBos := true
+    bosStatus := "BEARISH"
+    reversalStage := 3
+
+//=====================================================================
+// 16 | STRUCTURE LEVELS AND LABELS
+//=====================================================================
+
+plot(showSwingLevels ? lastSwingHigh : na,
+     "Last Swing High", color=color.new(color.red, 15),
+     linewidth=2, style=plot.style_linebr)
+
+plot(showSwingLevels ? lastSwingLow : na,
+     "Last Swing Low", color=color.new(color.lime, 15),
+     linewidth=2, style=plot.style_linebr)
+
+if showStructureLabels and bullishChoch
+    label.new(bar_index, low, "CHoCH BULLISH",
+         style=label.style_label_up, color=bullColor,
+         textcolor=color.white, size=labelSize)
+
+if showStructureLabels and bearishChoch
+    label.new(bar_index, high, "CHoCH BEARISH",
+         style=label.style_label_down, color=bearColor,
+         textcolor=color.white, size=labelSize)
+
+if showStructureLabels and bullishBos
+    label.new(bar_index, low, "BOS BULLISH",
+         style=label.style_label_up, color=color.teal,
+         textcolor=color.white, size=labelSize)
+
+if showStructureLabels and bearishBos
+    label.new(bar_index, high, "BOS BEARISH",
+         style=label.style_label_down, color=color.maroon,
+         textcolor=color.white, size=labelSize)
+
+//=====================================================================
+// 17 | MULTI-TIMEFRAME ALIGNMENT
+//=====================================================================
+
+f_mtfTrend() =>
+    _ema9 = ta.ema(close, 9)
+    _ema20 = ta.ema(close, 20)
+    _ema50 = ta.ema(close, 50)
+
+    _bull = _ema9 > _ema20 and _ema20 > _ema50
+    _bear = _ema9 < _ema20 and _ema20 < _ema50
+
+    _bull ? 1 : _bear ? -1 : 0
+
+trend1m = request.security(syminfo.tickerid, "1", f_mtfTrend(), lookahead=barmerge.lookahead_off)
+trend3m = request.security(syminfo.tickerid, "3", f_mtfTrend(), lookahead=barmerge.lookahead_off)
+trend5m = request.security(syminfo.tickerid, "5", f_mtfTrend(), lookahead=barmerge.lookahead_off)
+trend15m = request.security(syminfo.tickerid, "15", f_mtfTrend(), lookahead=barmerge.lookahead_off)
+
+mtfBullCount = (trend1m == 1 ? 1 : 0) +
+     (trend3m == 1 ? 1 : 0) +
+     (trend5m == 1 ? 1 : 0) +
+     (trend15m == 1 ? 1 : 0)
+
+mtfBearCount = (trend1m == -1 ? 1 : 0) +
+     (trend3m == -1 ? 1 : 0) +
+     (trend5m == -1 ? 1 : 0) +
+     (trend15m == -1 ? 1 : 0)
+
+mtfNeutralCount = 4 - mtfBullCount - mtfBearCount
+
+// Reversal alignment is independent of overall market bias.
+mtfAlignment = reversalDirection == 1 ? mtfBullCount :
+     reversalDirection == -1 ? mtfBearCount : 0
+
+mtfText = "1m " + (trend1m == 1 ? "BULL" : trend1m == -1 ? "BEAR" : "NEUTRAL") +
+     " | 3m " + (trend3m == 1 ? "BULL" : trend3m == -1 ? "BEAR" : "NEUTRAL") +
+     "\n5m " + (trend5m == 1 ? "BULL" : trend5m == -1 ? "BEAR" : "NEUTRAL") +
+     " | 15m " + (trend15m == 1 ? "BULL" : trend15m == -1 ? "BEAR" : "NEUTRAL")
+
+mtfSummary = "BULL " + str.tostring(mtfBullCount) +
+     " | BEAR " + str.tostring(mtfBearCount) +
+     " | NEUTRAL " + str.tostring(mtfNeutralCount)
+
+//=====================================================================
+// 18 | THREE-STAGE REVERSAL ENGINE
+//=====================================================================
+
+bullishMomentumSupport = close > ema20 and
+     ema9 > ema20 and macdBullish and rsiBullish
+
+bearishMomentumSupport = close < ema20 and
+     ema9 < ema20 and macdBearish and rsiBearish
+
+bullishDevelopingSupport = reversalDirection == 1 and
+     (bullishMomentumSupport or mtfBullCount >= 2)
+
+bearishDevelopingSupport = reversalDirection == -1 and
+     (bearishMomentumSupport or mtfBearCount >= 2)
+
+// Stage 2: supporting momentum or MTF evidence.
+if reversalDirection == 1 and reversalStage == 1 and bullishDevelopingSupport
+    reversalStage := 2
+
+if reversalDirection == -1 and reversalStage == 1 and bearishDevelopingSupport
+    reversalStage := 2
+
+reversalDirectionText = reversalDirection == 1 ? "BULLISH" :
+     reversalDirection == -1 ? "BEARISH" : "NONE"
+
+reversalStageText = reversalStage == 3 ? "CONFIRMED" :
+     reversalStage == 2 ? "DEVELOPING" :
+     reversalStage == 1 ? "EARLY" : "NONE"
+
+reversalPurpose = reversalDirection == 1 ? "Bullish Reversal Watch" :
+     reversalDirection == -1 ? "Bearish Reversal Watch" :
+     "Trend / Reversal Monitoring"
+
+reversalWatch = reversalStage == 1 ? "EARLY REVERSAL" :
+     reversalStage == 2 ? "REVERSAL DEVELOPING" :
+     reversalStage == 3 ? "STRUCTURE CONFIRMED" :
+     "NO ACTIVE REVERSAL"
+
+reversalWatchColor = reversalDirection == 1 ? bullColor :
+     reversalDirection == -1 ? bearColor : neutralColor
+
+//=====================================================================
+// 19 | REVERSAL CONFIDENCE
+//=====================================================================
+
+// CHoCH 20 + BOS 25 + Structure 20 + MTF 25 + EMA 10
+
+directionStructure = reversalDirection == 1 ? structureBullish :
+     reversalDirection == -1 ? structureBearish : false
+
+directionEMA = reversalDirection == 1 ? emaBullish :
+     reversalDirection == -1 ? emaBearish : false
+
+chochPoints = reversalStage >= 1 ? 20 : 0
+bosPoints = reversalStage >= 3 ? 25 : 0
+structurePoints = directionStructure ? 20 : 0
+mtfPoints = int(math.round(mtfAlignment * 25.0 / 4.0))
+emaPoints = directionEMA ? 10 : 0
+
+reversalConfidence = reversalDirection == 0 ? 0 :
+     math.min(100, chochPoints + bosPoints + structurePoints + mtfPoints + emaPoints)
+
+//=====================================================================
+// 20 | BREAKOUT / REJECTION WATCH
+//=====================================================================
+
+bullishBreakout = breakAboveSwing
+bearishBreakdown = breakBelowSwing
+
+bearishRejection = not na(lastSwingHigh) and
+     high >= lastSwingHigh - atrValue * proximityATR and
+     close < lastSwingHigh and close < open
+
+bullishRejection = not na(lastSwingLow) and
+     low <= lastSwingLow + atrValue * proximityATR and
+     close > lastSwingLow and close > open
+
+nearResistance = not na(lastSwingHigh) and
+     math.abs(lastSwingHigh - close) <= atrValue * proximityATR
+
+nearSupport = not na(lastSwingLow) and
+     math.abs(close - lastSwingLow) <= atrValue * proximityATR
+
+breakoutWatch = bullishBreakout ? "BULLISH BREAKOUT" :
+     bearishBreakdown ? "BEARISH BREAKDOWN" :
+     bearishRejection ? "BEARISH REJECTION" :
+     bullishRejection ? "BULLISH REJECTION" :
+     nearResistance ? "NEAR RESISTANCE" :
+     nearSupport ? "NEAR SUPPORT" :
+     "NO IMMEDIATE TRIGGER"
+
+breakoutWatchColor = bullishBreakout or bullishRejection ? bullColor :
+     bearishBreakdown or bearishRejection ? bearColor :
+     nearResistance or nearSupport ? warningColor : neutralColor
+
+//=====================================================================
+// 21 | TECHNICAL BUY / SELL SCORING
+//=====================================================================
+
+// EMA 9/20 = 25 points
+// RSI = 20 points
+// MACD = 20 points
+// Volume = 25 points
+// Open Interest = 10 points
+
+emaBuyPoints = ema9 > ema20 ? 25 : 0
+emaSellPoints = ema9 < ema20 ? 25 : 0
+
+rsiBuyPoints = rsiBullish ? 20 : 0
+rsiSellPoints = rsiBearish ? 20 : 0
+
+macdBuyPoints = macdBullish ? 20 : 0
+macdSellPoints = macdBearish ? 20 : 0
+
+volumeBuyPoints = volumeBullish ? 25 : 0
+volumeSellPoints = volumeBearish ? 25 : 0
+
+oiBuyPoints = oiAvailable and oiRising and close > close[1] ? 10 : 0
+oiSellPoints = oiAvailable and oiRising and close < close[1] ? 10 : 0
+
+buyScore = emaBuyPoints + rsiBuyPoints + macdBuyPoints +
+     volumeBuyPoints + oiBuyPoints
+
+sellScore = emaSellPoints + rsiSellPoints + macdSellPoints +
+     volumeSellPoints + oiSellPoints
+
+buyScoreInt = math.min(100, buyScore)
+sellScoreInt = math.min(100, sellScore)
+
+neutralScore = math.max(0, 100 - buyScoreInt - sellScoreInt)
+
+// Scores are technical heuristics, not probabilities.
+
+//=====================================================================
+// 22 | MARKET BIAS
+//=====================================================================
+
+bullishBias = buyScoreInt > sellScoreInt and buyScoreInt >= minimumSignalScore
+bearishBias = sellScoreInt > buyScoreInt and sellScoreInt >= minimumSignalScore
+
+marketBias = bullishBias ? "BULLISH" :
+     bearishBias ? "BEARISH" : "NEUTRAL"
+
+biasScore = bullishBias ? buyScoreInt :
+     bearishBias ? sellScoreInt :
+     math.max(buyScoreInt, sellScoreInt)
+
+biasColor = bullishBias ? bullColor :
+     bearishBias ? bearColor : neutralColor
+
+//=====================================================================
+// 23 | MARKET CONFIRMATION & EXECUTION READINESS
+//=====================================================================
+
+tradeDirection = bullishBias ? 1 : bearishBias ? -1 : 0
+
+directionStructurePass = tradeDirection == 1 ? structureBullish :
+     tradeDirection == -1 ? structureBearish : false
+
+directionBOSPass = tradeDirection == 1 ?
+     reversalDirection == 1 and reversalStage == 3 and bosStatus == "BULLISH" :
+     tradeDirection == -1 ?
+     reversalDirection == -1 and reversalStage == 3 and bosStatus == "BEARISH" :
+     false
+
+directionEMAFilter = tradeDirection == 1 ? longTrendFilter :
+     tradeDirection == -1 ? shortTrendFilter : false
+
+directionVWAPFilter = tradeDirection == 1 ? vwapBullish :
+     tradeDirection == -1 ? vwapBearish : false
+
+directionMTFCount = tradeDirection == 1 ? mtfBullCount :
+     tradeDirection == -1 ? mtfBearCount : 0
+
+structureGate = directionStructurePass
+bosGate = directionBOSPass
+mtfGate = directionMTFCount >= minimumMTFAlignment
+emaGate = directionEMAFilter
+vwapGate = directionVWAPFilter
+rrGate = riskReward >= minimumRR and atrValue > 0
+
+marketConfirmation = tradeDirection != 0 and directionBOSPass
+
+marketConfirmationText = marketConfirmation ? "CONFIRMED" : "NOT CONFIRMED"
+
+allMandatoryGatesPass = structureGate and
+     bosGate and mtfGate and emaGate and vwapGate and rrGate
+
+scoreThresholdPass = tradeDirection != 0 and
+     biasScore >= minimumSignalScore
+
+executionReadiness = tradeDirection != 0 and
+     allMandatoryGatesPass and scoreThresholdPass
+
+executionReadinessText = executionReadiness ? "READY" : "NOT READY"
+
+strongSetup = marketConfirmation and executionReadiness
+
+finalDecision = strongSetup ?
+     (tradeDirection == 1 ? "STRONG BUY" : "STRONG SELL") :
+     marketConfirmation and not executionReadiness ? "CONFIRMED - WAIT" :
+     executionReadiness and not marketConfirmation ? "WAIT - CONFIRMATION" :
+     "NO TRADE"
+
+finalDecisionColor = strongSetup ?
+     (tradeDirection == 1 ? bullColor : bearColor) :
+     warningColor
+
+//=====================================================================
+// 24 | EARLY REVERSAL ALERT STATES
+//=====================================================================
+
+bullishEarlyWatch = reversalDirection == 1 and reversalStage >= 1 and reversalStage < 3
+bearishEarlyWatch = reversalDirection == -1 and reversalStage >= 1 and reversalStage < 3
+
+bullishDeveloping = reversalDirection == 1 and reversalStage == 2
+bearishDeveloping = reversalDirection == -1 and reversalStage == 2
+
+newBullishEarlyWatch = bullishChoch
+newBearishEarlyWatch = bearishChoch
+
+newBullishDeveloping = bullishDeveloping and not bullishDeveloping[1]
+newBearishDeveloping = bearishDeveloping and not bearishDeveloping[1]
+
+newBullishConfirmed = bullishBos
+newBearishConfirmed = bearishBos
+
+if showReversalLabels and newBullishEarlyWatch
+    label.new(bar_index, low, "BULLISH REVERSAL WATCH",
+         style=label.style_label_up, color=color.teal,
+         textcolor=color.white, size=labelSize)
+
+if showReversalLabels and newBearishEarlyWatch
+    label.new(bar_index, high, "BEARISH REVERSAL WATCH",
+         style=label.style_label_down, color=color.maroon,
+         textcolor=color.white, size=labelSize)
+
+if showReversalLabels and newBullishConfirmed
+    label.new(bar_index, low, "BULLISH STRUCTURE CONFIRMED",
+         style=label.style_label_up, color=bullColor,
+         textcolor=color.white, size=labelSize)
+
+if showReversalLabels and newBearishConfirmed
+    label.new(bar_index, high, "BEARISH STRUCTURE CONFIRMED",
+         style=label.style_label_down, color=bearColor,
+         textcolor=color.white, size=labelSize)
+
+//=====================================================================
+// 25 | ENTRY / STOP / TARGET CALCULATIONS
+//=====================================================================
+
+entryPrice = close
+
+longStop = close - atrValue * atrStopMultiplier
+longRisk = close - longStop
+longTarget1 = close + longRisk
+longTarget2 = close + longRisk * riskReward
+
+shortStop = close + atrValue * atrStopMultiplier
+shortRisk = shortStop - close
+shortTarget1 = close - shortRisk
+shortTarget2 = close - shortRisk * riskReward
+
+displayStop = tradeDirection == 1 ? longStop :
+     tradeDirection == -1 ? shortStop : na
+
+displayTarget1 = tradeDirection == 1 ? longTarget1 :
+     tradeDirection == -1 ? shortTarget1 : na
+
+displayTarget2 = tradeDirection == 1 ? longTarget2 :
+     tradeDirection == -1 ? shortTarget2 : na
+
+//=====================================================================
+// 26 | STRONG BUY / SELL LABELS
+//=====================================================================
+
+newStrongSetup = strongSetup and not strongSetup[1]
+
+if showTradeLabels and newStrongSetup and tradeDirection == 1
+    label.new(bar_index, low,
+         "STRONG BUY\nEntry: " + str.tostring(entryPrice, format.mintick) +
+         "\nSL: " + str.tostring(longStop, format.mintick) +
+         "\nTP1: " + str.tostring(longTarget1, format.mintick) +
+         "\nTP2: " + str.tostring(longTarget2, format.mintick),
+         style=label.style_label_up,
+         color=bullColor, textcolor=color.white, size=labelSize)
+
+if showTradeLabels and newStrongSetup and tradeDirection == -1
+    label.new(bar_index, high,
+         "STRONG SELL\nEntry: " + str.tostring(entryPrice, format.mintick) +
+         "\nSL: " + str.tostring(shortStop, format.mintick) +
+         "\nTP1: " + str.tostring(shortTarget1, format.mintick) +
+         "\nTP2: " + str.tostring(shortTarget2, format.mintick),
+         style=label.style_label_down,
+         color=bearColor, textcolor=color.white, size=labelSize)
+
+//=====================================================================
+// 27 | ORIGINAL TECHNICAL DASHBOARD
+//=====================================================================
+
+var table panel = table.new(
+     f_position(dashboardPosition), 3, 31,
+     border_width=1, frame_width=1,
+     border_color=color.rgb(70, 83, 100),
+     frame_color=color.rgb(70, 83, 100))
+
+if barstate.isfirst
+    table.merge_cells(panel, 0, 0, 2, 0)
+    table.merge_cells(panel, 0, 5, 2, 5)
+    table.merge_cells(panel, 0, 14, 2, 14)
+    table.merge_cells(panel, 0, 22, 2, 22)
+
+f_cell(_row, _col, _text, _bg, _txt) =>
+    table.cell(panel, _col, _row, _text,
+         bgcolor=_bg, text_color=_txt,
+         text_size=dashSize, text_halign=text.align_center)
+
+f_row(_row, _name, _value, _detail, _valueColor) =>
+    f_cell(_row, 0, _name, rowBg, color.white)
+    f_cell(_row, 1, _value, panelBg, _valueColor)
+    f_cell(_row, 2, _detail, panelBg, color.silver)
+
+if barstate.islast
+    if showDashboard
+        f_cell(0, 0,
+             "JUNGLEEFROGS MARKET PULSE PRO | " +
+             syminfo.ticker + " | " + timeframe.period,
+             headerBg, color.white)
+
+        f_row(1, "MARKET BIAS", marketBias,
+             "Directional technical bias", biasColor)
+
+        f_row(2, "BIAS SCORE",
+             str.tostring(biasScore) + " / 100",
+             "BUY " + str.tostring(buyScoreInt) +
+             " | SELL " + str.tostring(sellScoreInt),
+             biasColor)
+
+        f_row(3, "MARKET CONFIRMATION",
+             marketConfirmationText,
+             marketConfirmation ? "CHoCH + subsequent BOS confirmed" :
+             "Waiting for structural confirmation",
+             marketConfirmation ? bullColor : warningColor)
+
+        f_row(4, "EXECUTION READINESS",
+             executionReadinessText,
+             "Score " + str.tostring(biasScore) +
+             " | Threshold " + str.tostring(minimumSignalScore),
+             executionReadiness ? bullColor : warningColor)
+
+        f_cell(5, 0, "MARKET STRUCTURE / REVERSAL ENGINE",
+             sectionBg, color.white)
+
+        f_row(6, "CURRENT STRUCTURE", currentStructure,
+             structureStatus,
+             structureBullish ? bullColor :
+             structureBearish ? bearColor : warningColor)
+
+        f_row(7, "LAST SWING HIGH",
+             na(lastSwingHigh) ? "N/A" : str.tostring(lastSwingHigh, format.mintick),
+             highStructure, bearColor)
+
+        f_row(8, "LAST SWING LOW",
+             na(lastSwingLow) ? "N/A" : str.tostring(lastSwingLow, format.mintick),
+             lowStructure, bullColor)
+
+        f_row(9, "CHoCH", chochStatus,
+             "Change of Character",
+             chochStatus == "BULLISH" ? bullColor :
+             chochStatus == "BEARISH" ? bearColor : neutralColor)
+
+        f_row(10, "BOS", bosStatus,
+             "Separate post-CHoCH structural break",
+             bosStatus == "BULLISH" ? bullColor :
+             bosStatus == "BEARISH" ? bearColor : neutralColor)
+
+        f_row(11, "REVERSAL STAGE",
+             reversalStageText,
+             reversalDirectionText,
+             reversalStage == 3 ? bullColor :
+             reversalStage >= 1 ? warningColor : neutralColor)
+
+        f_row(12, "REVERSAL CONFIDENCE",
+             str.tostring(reversalConfidence) + " / 100",
+             "CHoCH 20 + BOS 25 + Structure 20 + MTF 25 + EMA 10",
+             reversalConfidence >= 75 ? bullColor :
+             reversalConfidence >= 50 ? warningColor : neutralColor)
+
+        f_row(13, "MTF ALIGNMENT",
+             str.tostring(mtfAlignment) + " / 4",
+             mtfText + "\n" + mtfSummary,
+             mtfAlignment >= minimumMTFAlignment ? bullColor : warningColor)
+
+        f_cell(14, 0, "EXECUTION READINESS / VALIDATION",
+             sectionBg, color.white)
+
+        f_row(15, "STRUCTURE GATE", f_gateText(structureGate),
+             "HH/HL or LH/LL in trade direction",
+             f_statusColor(structureGate))
+
+        f_row(16, "BOS GATE", f_gateText(bosGate),
+             "Subsequent BOS in trade direction",
+             f_statusColor(bosGate))
+
+        f_row(17, "MTF GATE", f_gateText(mtfGate),
+             "Minimum " + str.tostring(minimumMTFAlignment) + " of 4",
+             f_statusColor(mtfGate))
+
+        f_row(18, "EMA GATE", f_gateText(emaGate),
+             "EMA 50 / 200 trend filter",
+             f_statusColor(emaGate))
+
+        f_row(19, "VWAP GATE", f_gateText(vwapGate),
+             vwapStatus,
+             f_statusColor(vwapGate))
+
+        f_row(20, "RISK / REWARD GATE", f_gateText(rrGate),
+             "Configured R:R 1:" + str.tostring(riskReward, "#.##"),
+             f_statusColor(rrGate))
+
+        f_row(21, "FINAL DECISION",
+             finalDecision,
+             strongSetup ? "ALL CONFIRMATIONS PASSED" :
+             marketConfirmation ? "EXECUTION CONDITIONS INCOMPLETE" :
+             "WAIT FOR CONFIRMATION",
+             finalDecisionColor)
+
+        f_cell(22, 0, "REVERSAL & TECHNICAL DIAGNOSTICS",
+             sectionBg, color.white)
+
+        f_row(23, "REVERSAL WATCH",
+             reversalWatch,
+             reversalPurpose,
+             reversalWatchColor)
+
+        f_row(24, "BREAKOUT / REJECTION",
+             breakoutWatch,
+             "Resistance: " +
+             (na(lastSwingHigh) ? "N/A" : str.tostring(lastSwingHigh, format.mintick)) +
+             " | Support: " +
+             (na(lastSwingLow) ? "N/A" : str.tostring(lastSwingLow, format.mintick)),
+             breakoutWatchColor)
+
+        f_row(25, "EMA 9 / 20 / 50 / 200",
+             emaBullish ? "BULLISH STACK" :
+             emaBearish ? "BEARISH STACK" : "MIXED",
+             "9: " + str.tostring(ema9, format.mintick) +
+             " | 20: " + str.tostring(ema20, format.mintick),
+             emaBullish ? bullColor : emaBearish ? bearColor : warningColor)
+
+        f_row(26, "VWAP / RSI / MACD",
+             vwapStatus,
+             "RSI " + str.tostring(rsiValue, "#.##") +
+             " | MACD " + str.tostring(macdHistogram, "#.##"),
+             vwapBullish ? bullColor : vwapBearish ? bearColor : neutralColor)
+
+        f_row(27, "VOLUME / OPEN INTEREST",
+             highVolume ? "HIGH VOLUME" : "NORMAL VOLUME",
+             oiStatus + " | " + positioningStatus,
+             highVolume ? warningColor : neutralColor)
+
+        f_row(28, "SCORE BREAKDOWN",
+             "BUY " + str.tostring(buyScoreInt) +
+             " | SELL " + str.tostring(sellScoreInt),
+             "NEUTRAL " + str.tostring(neutralScore),
+             biasColor)
+
+        f_row(29, "ENTRY / SL",
+             str.tostring(entryPrice, format.mintick) +
+             " / " + (na(displayStop) ? "N/A" : str.tostring(displayStop, format.mintick)),
+             "TP1 " + (na(displayTarget1) ? "N/A" : str.tostring(displayTarget1, format.mintick)) +
+             " | TP2 " + (na(displayTarget2) ? "N/A" : str.tostring(displayTarget2, format.mintick)),
+             tradeDirection == 1 ? bullColor :
+             tradeDirection == -1 ? bearColor : neutralColor)
+
+        f_row(30, "MTF DISTRIBUTION",
+             mtfSummary,
+             "Reversal alignment " + str.tostring(mtfAlignment) + " / 4",
+             mtfAlignment >= minimumMTFAlignment ? bullColor : warningColor)
+
+    else
+        table.clear(panel, 0, 0, 2, 30)
+
+//=====================================================================
+// 28 | OPTIONAL QUICK DECISION BOARD
+//=====================================================================
+
+var table decisionPanel = table.new(
+     f_position(decisionBoardPosition), 1, 8,
+     frame_width=2,
+     border_width=1,
+     frame_color=color.rgb(65, 80, 100),
+     border_color=color.rgb(45, 58, 75))
+
+if barstate.islast
+    if showDecisionBoard
+        table.cell(decisionPanel, 0, 0,
+             "JUNGLEEFROGS MARKET PULSE PRO | " +
+             syminfo.ticker + " | " + timeframe.period,
+             bgcolor=color.rgb(12, 35, 55),
+             text_color=color.white,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 1,
+             "MARKET BIAS\n" + marketBias +
+             "     |     " + str.tostring(biasScore) + " / 100",
+             bgcolor=marketBias == "BEARISH" ?
+                 color.rgb(58, 23, 34) :
+                 marketBias == "BULLISH" ?
+                 color.rgb(18, 54, 43) :
+                 color.rgb(35, 42, 53),
+             text_color=biasColor,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 2,
+             "REVERSAL WATCH\n" + reversalWatch +
+             " | " + reversalDirectionText +
+             "\nConfidence " + str.tostring(reversalConfidence) + " / 100",
+             bgcolor=reversalDirection == 1 ?
+                 color.rgb(15, 55, 40) :
+                 reversalDirection == -1 ?
+                 color.rgb(58, 23, 34) :
+                 color.rgb(35, 42, 53),
+             text_color=reversalWatchColor,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 3,
+             "MARKET CONFIRMATION\n" +
+             marketConfirmationText +
+             "\n" +
+             (marketConfirmation ?
+                 reversalDirectionText + " CHoCH + subsequent BOS confirmed" :
+                 "Waiting for structural confirmation"),
+             bgcolor=marketConfirmation ?
+                 color.rgb(15, 55, 40) :
+                 color.rgb(54, 43, 24),
+             text_color=marketConfirmation ?
+                 bullColor : warningColor,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 4,
+             "EXECUTION READINESS\n" +
+             executionReadinessText +
+             "\nScore " + str.tostring(biasScore) +
+             " | Threshold " + str.tostring(minimumSignalScore) +
+             " | MTF " + str.tostring(directionMTFCount) + "/4",
+             bgcolor=executionReadiness ?
+                 color.rgb(15, 55, 40) :
+                 color.rgb(54, 43, 24),
+             text_color=executionReadiness ?
+                 bullColor : warningColor,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 5,
+             "FINAL DECISION\n" + finalDecision +
+             "\n" +
+             (strongSetup ?
+                 "All confirmation and execution conditions satisfied" :
+                 marketConfirmation ?
+                 "Confirmed - waiting for execution conditions" :
+                 "Waiting for complete market confirmation"),
+             bgcolor=strongSetup ?
+                 (tradeDirection == -1 ?
+                     color.rgb(65, 20, 32) :
+                     color.rgb(15, 65, 45)) :
+                 color.rgb(48, 39, 25),
+             text_color=finalDecisionColor,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 6,
+             "BREAKOUT / REJECTION WATCH\n" + breakoutWatch +
+             "\n" + mtfSummary,
+             bgcolor=color.rgb(22, 34, 50),
+             text_color=breakoutWatchColor,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+        table.cell(decisionPanel, 0, 7,
+             "ENTRY: " + str.tostring(entryPrice, format.mintick) +
+             "   |   SL: " +
+             (na(displayStop) ? "N/A" : str.tostring(displayStop, format.mintick)) +
+             "\nTP1: " +
+             (na(displayTarget1) ? "N/A" : str.tostring(displayTarget1, format.mintick)) +
+             "   |   TP2: " +
+             (na(displayTarget2) ? "N/A" : str.tostring(displayTarget2, format.mintick)),
+             bgcolor=color.rgb(17, 32, 48),
+             text_color=color.white,
+             text_size=dashSize,
+             text_halign=text.align_left)
+
+    else
+        table.clear(decisionPanel, 0, 0, 0, 7)
+
+//=====================================================================
+// 29 | ALERT CONDITIONS
+//=====================================================================
+
+// Calculate crossovers on every bar.
+
+emaBullCross = ta.crossover(ema9, ema20)
+emaBearCross = ta.crossunder(ema9, ema20)
+
+goldenCross = ta.crossover(ema50, ema200)
+deathCross = ta.crossunder(ema50, ema200)
+
+vwapBullCross = ta.crossover(close, vwapValue)
+vwapBearCross = ta.crossunder(close, vwapValue)
+
+// Early reversal alerts.
+
+alertcondition(newBullishEarlyWatch,
+     "BULLISH REVERSAL WATCH",
+     "MARKET PULSE PRO: Bullish CHoCH detected. Early reversal watch.")
+
+alertcondition(newBearishEarlyWatch,
+     "BEARISH REVERSAL WATCH",
+     "MARKET PULSE PRO: Bearish CHoCH detected. Early reversal watch.")
+
+// Developing reversal alerts.
+
+alertcondition(newBullishDeveloping,
+     "BULLISH REVERSAL DEVELOPING",
+     "MARKET PULSE PRO: Bullish reversal momentum or MTF support developing.")
+
+alertcondition(newBearishDeveloping,
+     "BEARISH REVERSAL DEVELOPING",
+     "MARKET PULSE PRO: Bearish reversal momentum or MTF support developing.")
+
+// Structural confirmation alerts.
+
+alertcondition(newBullishConfirmed,
+     "BULLISH STRUCTURE CONFIRMED",
+     "MARKET PULSE PRO: Bullish CHoCH followed by a separate bullish BOS.")
+
+alertcondition(newBearishConfirmed,
+     "BEARISH STRUCTURE CONFIRMED",
+     "MARKET PULSE PRO: Bearish CHoCH followed by a separate bearish BOS.")
+
+// Execution alerts.
+
+alertcondition(newStrongSetup and tradeDirection == 1,
+     "MARKET PULSE STRONG BUY",
+     "JungleeFrogs MARKET PULSE PRO: Strong BUY conditions passed.")
+
+alertcondition(newStrongSetup and tradeDirection == -1,
+     "MARKET PULSE STRONG SELL",
+     "JungleeFrogs MARKET PULSE PRO: Strong SELL conditions passed.")
+
+// CHoCH and BOS alerts.
+
+alertcondition(bullishChoch,
+     "Bullish CHoCH",
+     "MARKET PULSE PRO: Bullish Change of Character detected.")
+
+alertcondition(bearishChoch,
+     "Bearish CHoCH",
+     "MARKET PULSE PRO: Bearish Change of Character detected.")
+
+alertcondition(bullishBos,
+     "Bullish BOS",
+     "MARKET PULSE PRO: Bullish Break of Structure detected.")
+
+alertcondition(bearishBos,
+     "Bearish BOS",
+     "MARKET PULSE PRO: Bearish Break of Structure detected.")
+
+// Breakout / rejection alerts.
+
+alertcondition(bullishBreakout,
+     "Bullish Breakout",
+     "MARKET PULSE PRO: Price broke above the last swing high.")
+
+alertcondition(bearishBreakdown,
+     "Bearish Breakdown",
+     "MARKET PULSE PRO: Price broke below the last swing low.")
+
+alertcondition(bearishRejection,
+     "Bearish Swing Rejection",
+     "MARKET PULSE PRO: Bearish rejection near the last swing high.")
+
+alertcondition(bullishRejection,
+     "Bullish Swing Rejection",
+     "MARKET PULSE PRO: Bullish rejection near the last swing low.")
+
+// EMA and VWAP alerts.
+
+alertcondition(emaBullCross,
+     "EMA 9/20 Bullish Cross",
+     "MARKET PULSE PRO: EMA 9 crossed above EMA 20.")
+
+alertcondition(emaBearCross,
+     "EMA 9/20 Bearish Cross",
+     "MARKET PULSE PRO: EMA 9 crossed below EMA 20.")
+
+alertcondition(goldenCross,
+     "Golden Cross",
+     "MARKET PULSE PRO: EMA 50 crossed above EMA 200.")
+
+alertcondition(deathCross,
+     "Death Cross",
+     "MARKET PULSE PRO: EMA 50 crossed below EMA 200.")
+
+alertcondition(vwapBullCross,
+     "VWAP Bullish Cross",
+     "MARKET PULSE PRO: Price crossed above VWAP.")
+
+alertcondition(vwapBearCross,
+     "VWAP Bearish Cross",
+     "MARKET PULSE PRO: Price crossed below VWAP.")
